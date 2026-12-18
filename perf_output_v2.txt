@@ -1,0 +1,123 @@
+########## RUN 1  (2026-12-18T19:49:16Z, compact v2 code, g++ 13.3 -O2, Intel Xeon @ 2.30GHz, 2 vCPU cloud VM)
+
+==========================================================================================
+  PERFORMANCE TESTS (measured on this machine with std::chrono::steady_clock)
+==========================================================================================
+  Times depend on CPU and compiler flags; compare growth between sizes, not absolute values.
+
+  [1] Graph algorithms on the adjacency matrix - average microseconds per call
+  Graph                      V      E        BFS        DFS     Dijkstra  Dijkstra+path   Components
+  ------------------------------------------------------------------------------------------------
+  Campus dataset            26     40       0.99       1.02         1.32           1.13         0.59
+  Random graph             100    199      15.75       9.63        29.62          29.72         5.37
+  Random graph             400    799     233.63     126.65       349.62         347.79        60.09
+
+  [2] Binary max heap - total microseconds for n operations
+        n      n inserts     n extracts      rebuild    ns/insert    ns/extract   check
+  ------------------------------------------------------------------------------------
+     1000           12.2           53.1          8.3         12.2          53.1   correct
+    10000          125.7         1025.0         89.7         12.6         102.5   correct
+
+  [3] AVL tree - total microseconds for n operations
+        n     n inserts    n searches     n deletes   ns/insert   ns/search   height   check
+  ----------------------------------------------------------------------------------------
+     1000          85.4          18.7          76.3        85.4        18.7       12   correct
+    10000        1186.5         310.5        1138.7       118.6        31.0       16   correct
+
+  [4] Singly linked list - microseconds
+        n     n inserts      traverse   ns/search by ID   n deletes(ID)   check
+  --------------------------------------------------------------------------------
+     1000          11.0           1.6             755.8           408.3   correct
+    10000         100.5          13.7            7177.6         71337.1   correct
+
+  [5] Sorting - microseconds and number of comparisons
+        n  input        insertion us      merge us   insertion cmp     merge cmp   check
+  ------------------------------------------------------------------------------------------
+     1000  random              305.1          65.1          250887          8729   same order
+     5000  random             7820.8         404.2         6236235         55204   same order
+    10000  random            30149.1         896.6        25078398        120426   same order
+    10000  sorted               18.8         231.6            9999         69008   same order
+
+  (checksum 572)
+########## RUN 2  (2026-12-18T19:49:16Z, compact v2 code, g++ 13.3 -O2, Intel Xeon @ 2.30GHz, 2 vCPU cloud VM)
+
+==========================================================================================
+  PERFORMANCE TESTS (measured on this machine with std::chrono::steady_clock)
+==========================================================================================
+  Times depend on CPU and compiler flags; compare growth between sizes, not absolute values.
+
+  [1] Graph algorithms on the adjacency matrix - average microseconds per call
+  Graph                      V      E        BFS        DFS     Dijkstra  Dijkstra+path   Components
+  ------------------------------------------------------------------------------------------------
+  Campus dataset            26     40       0.99       1.03         1.33           1.17         0.61
+  Random graph             100    199      15.68       9.61        29.69          29.69         5.36
+  Random graph             400    799     238.96     123.94       349.17         350.54        60.48
+
+  [2] Binary max heap - total microseconds for n operations
+        n      n inserts     n extracts      rebuild    ns/insert    ns/extract   check
+  ------------------------------------------------------------------------------------
+     1000           11.9           53.1          8.2         11.9          53.1   correct
+    10000          125.7         1031.1         89.0         12.6         103.1   correct
+
+  [3] AVL tree - total microseconds for n operations
+        n     n inserts    n searches     n deletes   ns/insert   ns/search   height   check
+  ----------------------------------------------------------------------------------------
+     1000          85.5          18.6          94.0        85.5        18.6       12   correct
+    10000        1210.1         297.5        1144.4       121.0        29.7       16   correct
+
+  [4] Singly linked list - microseconds
+        n     n inserts      traverse   ns/search by ID   n deletes(ID)   check
+  --------------------------------------------------------------------------------
+     1000          15.1           1.7             792.9           393.8   correct
+    10000         103.1          13.7            7199.6         71544.9   correct
+
+  [5] Sorting - microseconds and number of comparisons
+        n  input        insertion us      merge us   insertion cmp     merge cmp   check
+  ------------------------------------------------------------------------------------------
+     1000  random              316.0          65.2          250887          8729   same order
+     5000  random             7532.3         425.2         6236235         55204   same order
+    10000  random            30116.5         864.3        25078398        120426   same order
+    10000  sorted               18.8         242.6            9999         69008   same order
+
+  (checksum 572)
+########## RUN 3  (2026-12-18T19:49:16Z, compact v2 code, g++ 13.3 -O2, Intel Xeon @ 2.30GHz, 2 vCPU cloud VM)
+
+==========================================================================================
+  PERFORMANCE TESTS (measured on this machine with std::chrono::steady_clock)
+==========================================================================================
+  Times depend on CPU and compiler flags; compare growth between sizes, not absolute values.
+
+  [1] Graph algorithms on the adjacency matrix - average microseconds per call
+  Graph                      V      E        BFS        DFS     Dijkstra  Dijkstra+path   Components
+  ------------------------------------------------------------------------------------------------
+  Campus dataset            26     40       0.97       1.03         1.30           1.17         0.60
+  Random graph             100    199      15.68       9.56        29.68          29.62         5.41
+  Random graph             400    799     233.97     126.88       350.56         349.71        60.70
+
+  [2] Binary max heap - total microseconds for n operations
+        n      n inserts     n extracts      rebuild    ns/insert    ns/extract   check
+  ------------------------------------------------------------------------------------
+     1000           12.0           53.0          8.5         12.0          53.0   correct
+    10000          125.2         1057.9         88.9         12.5         105.8   correct
+
+  [3] AVL tree - total microseconds for n operations
+        n     n inserts    n searches     n deletes   ns/insert   ns/search   height   check
+  ----------------------------------------------------------------------------------------
+     1000          87.3          18.5          77.0        87.3        18.5       12   correct
+    10000        1170.5         298.1        1148.4       117.0        29.8       16   correct
+
+  [4] Singly linked list - microseconds
+        n     n inserts      traverse   ns/search by ID   n deletes(ID)   check
+  --------------------------------------------------------------------------------
+     1000          11.0           1.6             759.2           423.7   correct
+    10000          97.7          13.8            7207.4         71707.0   correct
+
+  [5] Sorting - microseconds and number of comparisons
+        n  input        insertion us      merge us   insertion cmp     merge cmp   check
+  ------------------------------------------------------------------------------------------
+     1000  random              341.9          66.0          250887          8729   same order
+     5000  random             7504.2         433.6         6236235         55204   same order
+    10000  random            30080.2         867.1        25078398        120426   same order
+    10000  sorted               19.0         243.6            9999         69008   same order
+
+  (checksum 572)

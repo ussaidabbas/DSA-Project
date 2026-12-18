@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Campus Evacuation Planner</title>
+<link rel="icon" href="data:,">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+<style>
+  :root {
+    --paper: #E8EDEE; --grid: #D5DEE1; --panel: #F8FAFA; --ink: #16293B; --ink2: #4D6272; --rule: #C9D3D8;
+    --open: #5B7C8D; --congested: #E0A100; --blocked: #C0392B; --hazard: #8E44AD;
+    --safe: #2E8B6A; --alert: #E8590C; --route: #0B6BCB; --white: #fff;
+    font-family: "Bahnschrift", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    color: var(--ink);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--panel); font-size: 14px; }
+  button, select, input { font: inherit; color: inherit; }
+  button { cursor: pointer; border: 1px solid var(--rule); background: var(--white); border-radius: 5px; padding: 5px 10px; }
+  button:hover { border-color: var(--ink2); }
+  button.primary { background: var(--ink); color: var(--white); border-color: var(--ink); }
+  button.danger { color: var(--blocked); }
+  button:disabled { opacity: .45; cursor: default; }
+  :focus-visible { outline: 3px solid var(--route); outline-offset: 2px; }
+  .num { font-variant-numeric: tabular-nums; }
+
+  /* ---------- top bar ---------- */
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; padding: 10px 16px; background: var(--ink); color: var(--white); }
+  header h1 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: .2px; }
+  .stats { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: 13px; }
+  .stats b { font-size: 16px; font-weight: 600; margin-right: 4px; }
+  .stats .bad { color: #FFB4A8; }
+  .tools { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .tools button, .tools select, .tools input { background: #24405A; border-color: #3C5C7A; color: var(--white); }
+  .tools button:hover { border-color: #9CB4C9; }
+  .tools input { width: 56px; border: 1px solid #3C5C7A; border-radius: 5px; padding: 5px 6px; }
+
+  /* ---------- layout ---------- */
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 460px; height: calc(100vh - 62px); min-height: 560px; }
+  .mapwrap { position: relative; background: var(--paper); border-right: 1px solid var(--rule); min-width: 0; display: flex; flex-direction: column; min-height: 0; }
+  svg#map { width: 100%; flex: 1; min-height: 0; display: block; }
+  #three { flex: 1; min-height: 0; position: relative; display: none; background: #cfe0ea; }
+  .viewbar { position: absolute; left: 12px; top: 12px; z-index: 5; display: flex; gap: 6px; align-items: center; background: rgba(255,255,255,.92); border: 1px solid var(--rule); border-radius: 6px; padding: 4px 6px; font-size: 12px; }
+  .viewbar button { padding: 3px 9px; }
+  .viewbar button.on { background: var(--ink); color: var(--white); border-color: var(--ink); }
+  .viewbar .sep { width: 1px; align-self: stretch; background: var(--rule); margin: 0 2px; }
+  .viewbar label { cursor: pointer; display: none; }
+  .mode3d .viewbar label, .mode3d .viewbar .v3 { display: inline-flex; align-items: center; gap: 4px; }
+  .viewbar .v3 { display: none; }
+  .tip3d { position: absolute; z-index: 6; pointer-events: none; background: rgba(22,41,59,.92); color: #fff; padding: 4px 8px; border-radius: 4px; font-size: 12px; max-width: 260px; display: none; }
+  .hint3d { position: absolute; left: 12px; bottom: 86px; z-index: 5; font-size: 11.5px; color: var(--ink2); background: rgba(255,255,255,.85); padding: 3px 8px; border-radius: 4px; pointer-events: none; display: none; }
+  .mode3d .hint3d { display: block; }
+  aside { display: flex; flex-direction: column; min-height: 0; background: var(--panel); }
+  @media (max-width: 1000px) { main { grid-template-columns: 1fr; height: auto; } .mapwrap { height: 78vh; } aside { height: 80vh; }
+    .legend { position: static; display: flex; flex-wrap: wrap; gap: 2px 16px; border-width: 0 0 1px; border-radius: 0; } }
+
+  /* ---------- map overlays ---------- */
+  .msg { font: 12.5px/1.4 Consolas, "Courier New", monospace; height: 74px; overflow: auto; padding: 8px 14px; background: var(--white); border-top: 1px solid var(--rule); border-left: 6px solid var(--open); white-space: pre-wrap; font-size: 13px; }
+  .msg.fail { border-left-color: var(--blocked); }
+  .msg.ok { border-left-color: var(--safe); }
+  .msg.hint { color: var(--ink2); font: 13px/1.4 "Bahnschrift", "Segoe UI", "Helvetica Neue", Arial, sans-serif; }
+  .card { position: relative; padding: 12px 40px 12px 14px; background: var(--white); border-bottom: 1px solid var(--rule); }
+  .card:empty { display: none; }
+  .card h3 { margin: 0 0 4px; font-size: 15px; }
+  .card p { margin: 3px 0; color: var(--ink2); font-size: 13px; }
+  .card .row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .card .x { position: absolute; top: 8px; right: 8px; border: 0; background: none; font-size: 16px; padding: 2px 6px; }
+  .card input[type=number] { width: 80px; padding: 4px 6px; border: 1px solid var(--rule); border-radius: 5px; }
+  .seg button { border-radius: 0; margin-left: -1px; }
+  .seg button:first-child { border-radius: 5px 0 0 5px; margin-left: 0; }
+  .seg button:last-child { border-radius: 0 5px 5px 0; }
+  .seg button.on { background: var(--ink); color: var(--white); border-color: var(--ink); }
+  .legend { position: absolute; right: 12px; top: 12px; padding: 8px 12px; background: rgba(255,255,255,.92); border: 1px solid var(--rule); border-radius: 6px; font-size: 12px; line-height: 1.7; }
+  .legend i { display: inline-block; width: 26px; height: 0; border-top: 4px solid; vertical-align: middle; margin-right: 8px; }
+  .legend label { display: block; margin-top: 4px; cursor: pointer; }
+
+  /* ---------- map drawing ---------- */
+  .hit { stroke: transparent; stroke-width: 18; cursor: pointer; fill: none; }
+  .node { cursor: pointer; }
+  .node text.lab { font-size: 11px; fill: var(--ink2); paint-order: stroke; stroke: var(--paper); stroke-width: 3.5px; stroke-linejoin: round; text-anchor: middle; pointer-events: none; }
+  .node.sel text.lab { fill: var(--route); font-weight: 600; }
+  .march { stroke-dasharray: 3 14; animation: march .9s linear infinite; }
+  @keyframes march { to { stroke-dashoffset: -17; } }
+  @media (prefers-reduced-motion: reduce) { .march { animation: none; } }
+
+  /* ---------- tabs and lists ---------- */
+  .tabs { display: flex; justify-content: space-between; border-bottom: 1px solid var(--rule); padding: 0 6px; background: var(--white); overflow-x: auto; }
+  .tabs button { border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; padding: 11px 6px 8px; color: var(--ink2); white-space: nowrap; }
+  .tabs button.on { color: var(--ink); border-bottom-color: var(--route); font-weight: 600; }
+  .tabs .count { font-size: 11px; color: var(--ink2); margin-left: 3px; }
+  .pane { flex: 1; overflow: auto; padding: 10px 12px 20px; }
+  .pane[hidden] { display: none; }
+  .note { color: var(--ink2); font-size: 13px; margin: 2px 0 10px; }
+  .item { display: grid; grid-template-columns: 52px 1fr auto; gap: 2px 10px; align-items: center; padding: 9px 4px; border-bottom: 1px solid var(--rule); }
+  .item.done { opacity: .5; }
+  .item.next { background: #FFF3E8; box-shadow: inset 4px 0 0 var(--alert); }
+  .item .big { font-size: 22px; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+  .item .big small { display: block; font-size: 11px; font-weight: 400; color: var(--ink2); }
+  .item .t { font-weight: 600; cursor: pointer; }
+  .item .m { color: var(--ink2); font-size: 12.5px; }
+  .item .acts { display: flex; gap: 6px; }
+  .item .acts button { padding: 3px 8px; font-size: 12.5px; }
+  .chip { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; background: #DDE6EA; }
+  .chip.waiting { background: #FFE2D0; } .chip.dispatched { background: #D2E6FA; } .chip.busy { background: #D2E6FA; }
+  .chip.available, .chip.safe { background: #D5EEE3; } .chip.unsafe { background: #F8D6D1; }
+  .bar { height: 8px; background: #DDE6EA; border-radius: 4px; overflow: hidden; margin-top: 4px; }
+  .bar span { display: block; height: 100%; background: var(--safe); }
+  details { border: 1px solid var(--rule); border-radius: 6px; background: var(--white); margin-bottom: 10px; padding: 8px 12px; }
+  summary { cursor: pointer; font-weight: 600; }
+  form.reg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; font-size: 13px; }
+  form.reg label { display: grid; gap: 3px; color: var(--ink2); }
+  form.reg select, form.reg input { padding: 5px 6px; border: 1px solid var(--rule); border-radius: 5px; background: var(--white); color: var(--ink); }
+  form.reg .full { grid-column: 1 / -1; }
+  pre.out { margin: 4px 0 10px; padding: 8px 10px; background: var(--white); border: 1px solid var(--rule); border-left: 4px solid var(--safe); border-radius: 5px;
+            font: 12px/1.45 Consolas, "Courier New", monospace; white-space: pre-wrap; overflow-x: auto; }
+  pre.out.fail { border-left-color: var(--blocked); }
+  .cmd { font: 12px Consolas, "Courier New", monospace; color: var(--route); }
+  .log { display: grid; grid-template-columns: 56px 1fr; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--rule); font-size: 13px; }
+  .log b { color: var(--ink2); font-weight: 400; text-align: right; font-variant-numeric: tabular-nums; }
+  #banner { display: none; padding: 8px 16px; background: var(--blocked); color: var(--white); }
+</style>
+</head>
+<body>
+<div id="banner">The planner is not answering. Check that gui_server.py is still running in your terminal, then reload this page.</div>
+<header>
+  <h1>Campus Evacuation Planner</h1>
+  <div class="stats" id="stats"></div>
+  <div class="tools">
+    <button id="bAlloc" class="primary" title="Send every waiting building to its best shelter">Allocate everyone</button>
+    <button id="bNext" class="primary" title="Dispatch the highest-priority waiting incident (heap top)">Dispatch next</button>
+    <button id="bAll" title="Keep dispatching until no incident or no resource is left">Dispatch all</button>
+    <button id="bUndo" title="Undo the last road or shelter-capacity change">Undo</button>
+    <span><input id="adv" type="number" min="1" max="600" value="10" aria-label="Minutes to advance"> <button id="bAdv">Advance clock</button></span>
+    <select id="reload" aria-label="Reload dataset"><option value="">Reload data...</option><option value="1">Emergency scenario</option><option value="2">Normal day</option></select>
+  </div>
+</header>
+
+<main>
+  <section class="mapwrap">
+    <svg id="map" viewBox="0 0 1000 730" aria-label="Campus map"></svg>
+    <div id="three" aria-label="3D campus view"></div>
+    <div class="viewbar" id="viewbar">
+      <button id="b2d" title="Flat map">2D</button><button id="b3d" title="3D campus (needs WebGL)">3D</button>
+      <span class="sep v3"></span>
+      <button class="v3" data-v3="overview" title="Default angle">Overview</button><button class="v3" data-v3="top" title="Straight down">Top</button><button class="v3" data-v3="street" title="Low angle">Street</button>
+      <label><input type="checkbox" id="lab3d" checked> Labels</label>
+    </div>
+    <div class="tip3d" id="tip3d"></div>
+    <div class="hint3d">Drag to rotate, right-drag to pan, wheel to zoom, click to select</div>
+    <div class="legend" id="legend">
+      <div><i style="border-color:var(--open)"></i>Open</div>
+      <div><i style="border-color:var(--congested)"></i>Congested (+50% cost)</div>
+      <div><i style="border-color:var(--blocked)"></i>Blocked</div>
+      <div><i style="border-color:var(--hazard);border-top-style:dashed"></i>Hazardous</div>
+      <div style="color:var(--ink2)">Road thickness = load / capacity</div>
+      <label><input type="checkbox" id="showPlans" checked> Show evacuation plans</label>
+    </div>
+    <div class="msg hint" id="msg" aria-live="polite"></div>
+  </section>
+
+  <aside>
+    <div class="card" id="card"></div>
+    <div class="tabs" id="tabs" role="tablist"></div>
+    <div class="pane" id="p-inc">
+      <details id="regBox"><summary>Register an emergency</summary>
+        <form class="reg" id="reg" novalidate>
+          <label>Type<select id="rType"></select></label>
+          <label>Severity (1 to 5)<input id="rSev" type="number" min="1" max="5" value="3"></label>
+          <label>People affected<input id="rPop" type="number" min="0" max="10000" value="20"></label>
+          <label>Location<select id="rLoc"></select></label>
+          <button class="primary full" type="submit">Register emergency</button>
+        </form>
+      </details>
+      <div id="incList"></div>
+    </div>
+    <div class="pane" id="p-res" hidden></div>
+    <div class="pane" id="p-shel" hidden></div>
+    <div class="pane" id="p-plan" hidden></div>
+    <div class="pane" id="p-con" hidden></div>
+    <div class="pane" id="p-log" hidden></div>
+  </aside>
+</main>
+
+<script>
+"use strict";
+// ---------------------------------------------------------------- map layout (pixels; the C++ program knows nothing about positions)
+const POS = [[500,675],[500,35],[955,300],[385,605],[360,400],[650,185],[790,265],[285,300],[290,165],[650,500],[350,505],[790,570],[640,650],
+             [195,545],[500,135],[500,560],[520,400],[415,260],[270,650],[715,60],[240,50],[830,490],[190,420],[150,700],[900,650],[880,415]];
+const TYPE = { BUILDING: 0, GATE: 1, JUNCTION: 2, SHELTER: 3 };
+const ROAD_COLOR = ["var(--open)", "var(--congested)", "var(--blocked)", "var(--hazard)"];
+const RES_LETTER = ["F", "A", "R", "H", "S"];
+
+let S = null;                    // newest snapshot from the planner
+let sel = { a: null, b: null, edge: null };
+let routeQ = null, route = [], routeCost = null;
+let visit = [], visitShown = 0, visitLabel = "", visitTimer = null;
+let history = [], tab = "inc", lastMsg = null, busy = Promise.resolve();
+
+const $ = id => document.getElementById(id);
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const pos = id => POS[id] || [500 + 380 * Math.cos(id * 2.4), 365 + 300 * Math.sin(id * 2.4)];
+const cap = t => t.charAt(0) + t.slice(1).toLowerCase();
+const nm = id => (S.nodes[id] ? S.nodes[id].name : "#" + id);
+
+// ---------------------------------------------------------------- talking to the planner
+function send(cmd, opts) {
+  opts = opts || {};
+  const job = busy.then(async () => {
+    let d;
+    try {
+      const r = await fetch("/cmd", { method: "POST", body: cmd });
+      d = await r.json();
+      if (d.error) throw new Error(d.error);
+      $("banner").style.display = "none";
+    } catch (e) { $("banner").style.display = "block"; return null; }
+    S = d.state;
+    if (d.route !== undefined) { route = d.route; routeCost = d.cost; }
+    if (d.visit) startVisit(d.visit, cmd);
+    if (!opts.silent) {
+      lastMsg = { ok: d.ok, text: d.msg.trim() };
+      if (cmd !== "state") history.unshift({ cmd: cmd, ok: d.ok, text: d.msg.trim() });
+      if (history.length > 40) history.pop();
+    }
+    return d;
+  });
+  busy = job.catch(() => {});
+  return job;
+}
+const VIEW_ONLY = /^(state|route|bfs|dfs|check)\b/;
+async function act(cmd) {                      // run a command, then redraw (and refresh the route if one is shown)
+  const d = await send(cmd);
+  if (d && routeQ && !VIEW_ONLY.test(cmd)) await send("route " + routeQ[0] + " " + routeQ[1], { silent: true });
+  if (d && /^reload/.test(cmd)) { clearSelection(); }
+  render();
+  return d;
+}
+
+function startVisit(order, cmd) {
+  clearTimeout(visitTimer);
+  visit = order; visitShown = 0; visitLabel = cmd.split(" ")[0].toUpperCase() + " from " + nm(+cmd.split(" ")[1]);
+  const tick = () => { visitShown++; drawMap(); if (visitShown < visit.length) visitTimer = setTimeout(tick, 70); };
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduce) { visitShown = visit.length; } else { visitTimer = setTimeout(tick, 70); }
+}
+function clearSelection() { sel = { a: null, b: null, edge: null }; routeQ = null; route = []; routeCost = null; visit = []; visitShown = 0; clearTimeout(visitTimer); }
+
+// ---------------------------------------------------------------- map
+function shelterAt(loc) { return S.shelters.find(s => s.loc === loc); }
+let mode3d = false, view3d = null;
+function ctx3d() { return { S: S, sel: sel, route: route, visit: visit, visitShown: visitShown, showPlans: $("showPlans").checked, showLabels: $("lab3d").checked }; }
+function setMode(m3) {
+  if (m3 && !view3d) return false;
+  mode3d = m3; document.body.classList.toggle("mode3d", m3);
+  $("map").style.display = m3 ? "none" : "block"; $("three").style.display = m3 ? "block" : "none";
+  $("b2d").classList.toggle("on", !m3); $("b3d").classList.toggle("on", m3);
+  $("legend").querySelector("div:nth-child(5)").textContent = m3 ? "Cars on a road = load / capacity" : "Road thickness = load / capacity";
+  if (view3d) view3d.setVisible(m3);
+  if (S) drawMap(); return true;
+}
+function drawMap() {
+  if (mode3d && view3d) { view3d.update(ctx3d()); return; }
+  const N = S.nodes, E = S.edges;
+  let h = `<defs><pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="var(--grid)" stroke-width="1"/></pattern>
+           <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="3" height="6" fill="#E9B7B0"/></pattern></defs>
+           <rect width="1000" height="730" fill="url(#grid)"/>`;
+  // roads
+  for (const e of E) {
+    const [x1, y1] = pos(e.u), [x2, y2] = pos(e.v);
+    const w = 2.5 + 5 * Math.min(e.load / e.cap, 1);
+    const isSel = sel.edge && sel.edge.u === e.u && sel.edge.v === e.v;
+    const dash = e.st === 3 ? ' stroke-dasharray="7 5"' : "";
+    const tip = `${nm(e.u)} - ${nm(e.v)}: ${S.names.road[e.st]}, distance ${e.d}, load ${e.load}/${e.cap}`;
+    if (isSel) h += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--route)" stroke-width="${w + 8}" stroke-linecap="round" opacity=".28"/>`;
+    h += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${ROAD_COLOR[e.st]}" stroke-width="${w}" stroke-linecap="round"${dash}${e.load > e.cap ? ' opacity=".9"' : ""}/>`;
+    const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+    if (e.st === 2) h += `<g stroke="var(--blocked)" stroke-width="3.2" stroke-linecap="round"><path d="M${mx - 6} ${my - 6}L${mx + 6} ${my + 6}M${mx + 6} ${my - 6}L${mx - 6} ${my + 6}"/></g>`;
+    if (e.st === 3) h += `<path d="M${mx} ${my - 8}L${mx + 8} ${my + 6}L${mx - 8} ${my + 6}Z" fill="var(--white)" stroke="var(--hazard)" stroke-width="2"/><text x="${mx}" y="${my + 4.5}" font-size="9" font-weight="700" text-anchor="middle" fill="var(--hazard)">!</text>`;
+    if (isSel) h += `<text x="${mx}" y="${my - 12}" text-anchor="middle" font-size="12" font-weight="600" fill="var(--route)" paint-order="stroke" stroke="var(--paper)" stroke-width="4">${e.d}</text>`;
+    h += `<line class="hit" data-edge="${e.u}-${e.v}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" tabindex="0" role="button" aria-label="${esc(tip)}"><title>${esc(tip)}</title></line>`;
+  }
+  // evacuation plans (thin green lines)
+  if ($("showPlans").checked) for (const a of S.allocations) {
+    const pts = a.path.map(i => pos(i).join(",")).join(" ");
+    h += `<polyline points="${pts}" fill="none" stroke="var(--safe)" stroke-width="${2 + Math.min(a.people / 120, 4)}" stroke-linecap="round" stroke-linejoin="round" opacity=".38" pointer-events="none"><title>Plan #${a.id}: ${a.people} people, ${esc(nm(a.from))} to shelter ${a.shelter}</title></polyline>`;
+  }
+  // chosen route
+  if (route.length > 1) {
+    const pts = route.map(i => pos(i).join(",")).join(" ");
+    h += `<g pointer-events="none"><polyline points="${pts}" fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" opacity=".85"/>
+          <polyline points="${pts}" fill="none" stroke="var(--route)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+          <polyline class="march" points="${pts}" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/></g>`;
+  }
+  // resource-to-incident lines
+  for (const r of S.resources) if (r.st === 1) {
+    const inc = S.incidents.find(i => i.id === r.inc);
+    if (inc) { const [a, b] = pos(r.loc), [c, d] = pos(inc.loc); h += `<line x1="${a}" y1="${b}" x2="${c}" y2="${d}" stroke="var(--ink2)" stroke-width="1.6" stroke-dasharray="2 5" opacity=".7" pointer-events="none"/>`; }
+  }
+  // nodes
+  const visitIndex = {}; for (let i = 0; i < visitShown; i++) visitIndex[visit[i]] = i + 1;
+  for (const n of N) {
+    const [x, y] = pos(n.id), isA = sel.a === n.id, isB = sel.b === n.id, sh = shelterAt(n.id);
+    const tip = `${n.name} (${S.names.location[n.type]})` + (n.type === TYPE.BUILDING ? `, waiting: ${n.waiting} of ${n.pop}` + (n.reason ? `, ${n.reason}` : "") : "") + (sh ? `, shelter ${sh.occ}/${sh.cap}` + (sh.safe ? "" : ", UNSAFE") : "");
+    h += `<g class="node${isA || isB ? " sel" : ""}" data-node="${n.id}" tabindex="0" role="button" aria-label="${esc(tip)}"><title>${esc(tip)}</title>`;
+    if (isA || isB) h += `<circle cx="${x}" cy="${y}" r="${n.type === TYPE.SHELTER ? 34 : 27}" fill="none" stroke="var(--route)" stroke-width="3"/><text x="${x - 26}" y="${y - 22}" font-size="13" font-weight="700" fill="var(--route)">${isA ? "A" : "B"}</text>`;
+    let ly = 30;
+    if (n.type === TYPE.BUILDING) {
+      const done = n.waiting === 0;
+      h += `<rect x="${x - 17}" y="${y - 17}" width="34" height="34" rx="4" fill="${done ? "#DDEFE7" : "#fff"}" stroke="var(--ink)" stroke-width="2"/>
+            <text x="${x}" y="${y + 5}" text-anchor="middle" font-size="12.5" font-weight="700" fill="${done ? "var(--safe)" : "var(--ink)"}">${n.waiting}</text>`;
+    } else if (n.type === TYPE.GATE) {
+      h += `<circle cx="${x}" cy="${y}" r="12" fill="var(--ink)"/><circle cx="${x}" cy="${y}" r="4" fill="#fff"/>`; ly = 27;
+    } else if (n.type === TYPE.JUNCTION) {
+      h += `<circle cx="${x}" cy="${y}" r="6.5" fill="#B7C5CD" stroke="var(--ink)" stroke-width="1.8"/>`; ly = 20;
+    } else {
+      const frac = sh ? Math.min(sh.occ / sh.cap, 1) : 0, bad = sh && !sh.safe;
+      h += `<rect x="${x - 32}" y="${y - 13}" width="64" height="26" rx="6" fill="${bad ? "url(#hatch)" : "#fff"}" stroke="${bad ? "var(--blocked)" : "var(--safe)"}" stroke-width="2.4"/>
+            <clipPath id="c${n.id}"><rect x="${x - 32}" y="${y - 13}" width="64" height="26" rx="6"/></clipPath>
+            <rect x="${x - 32}" y="${y - 13}" width="${64 * frac}" height="26" fill="${bad ? "#E9B7B0" : "#BFE3D2"}" clip-path="url(#c${n.id})"/>
+            <text x="${x}" y="${y + 4.5}" text-anchor="middle" font-size="12" font-weight="700" fill="${bad ? "var(--blocked)" : "var(--ink)"}">${sh ? sh.occ + "/" + sh.cap : ""}</text>`; ly = 27;
+    }
+    h += `<text class="lab" x="${x}" y="${y + ly}" ${n.type === TYPE.JUNCTION ? 'font-style="italic"' : ""}>${esc(n.name)}</text>`;
+    if (visitIndex[n.id]) h += `<circle cx="${x + 18}" cy="${y + 14}" r="10" fill="var(--route)" stroke="#fff" stroke-width="2"/><text x="${x + 18}" y="${y + 18}" text-anchor="middle" font-size="10.5" font-weight="700" fill="#fff">${visitIndex[n.id]}</text>`;
+    h += `</g>`;
+  }
+  // incidents and resources (drawn last so they sit on top)
+  const stack = {};
+  for (const i of S.incidents) if (i.st === 0 || i.st === 1) {
+    const k = stack[i.loc] = (stack[i.loc] || 0) + 1, [x, y] = pos(i.loc), cx = x + 20 + (k - 1) * 19, cy = y - 22;
+    const wait = i.st === 0, tip = `Incident #${i.id}: ${S.names.incident[i.type]}, severity ${i.sev}, ${i.pop} people, priority ${i.pri}, ${S.names.incidentStatus[i.st]}`;
+    h += `<g data-node="${i.loc}"><title>${esc(tip)}</title><circle cx="${cx}" cy="${cy}" r="10" fill="${wait ? "var(--alert)" : "#fff"}" stroke="var(--alert)" stroke-width="2.4"/>
+          <text x="${cx}" y="${cy + 4}" text-anchor="middle" font-size="12" font-weight="700" fill="${wait ? "#fff" : "var(--alert)"}">${i.sev}</text></g>`;
+  }
+  const rs = {};
+  for (const r of S.resources) {
+    const k = rs[r.loc] = (rs[r.loc] || 0) + 1, [x, y] = pos(r.loc), side = (S.nodes[r.loc] && S.nodes[r.loc].type === TYPE.SHELTER) ? 46 : 28, cx = x - side - (k - 1) * 19, cy = y - 12, busyR = r.st === 1;
+    const tip = `${r.name} (#${r.id}, ${S.names.resource[r.type]}): ${S.names.resourceStatus[r.st]}` + (busyR ? `, on incident #${r.inc}` : "");
+    h += `<g data-node="${r.loc}"><title>${esc(tip)}</title><path d="M${cx} ${cy - 10}L${cx + 10} ${cy}L${cx} ${cy + 10}L${cx - 10} ${cy}Z" fill="${busyR ? "var(--ink2)" : "var(--safe)"}" stroke="#fff" stroke-width="1.6"/>
+          <text x="${cx}" y="${cy + 4}" text-anchor="middle" font-size="10.5" font-weight="700" fill="#fff">${RES_LETTER[r.type]}</text></g>`;
+  }
+  $("map").innerHTML = h;
+}
+
+// ---------------------------------------------------------------- floating card (selection) and message strip
+function drawCard() {
+  const c = $("card");
+  if (sel.edge) {
+    const e = S.edges.find(x => x.u === sel.edge.u && x.v === sel.edge.v);
+    c.innerHTML = `<button class="x" data-do="closeEdge" aria-label="Close">&times;</button><h3>${esc(nm(e.u))} to ${esc(nm(e.v))}</h3>
+      <p>Distance ${e.d}, capacity ${e.cap}, carrying ${e.load} people.</p><p>Set road condition:</p>
+      <div class="seg">${S.names.road.map((n, i) => `<button class="${e.st === i ? "on" : ""}" data-road="${e.u} ${e.v} ${i}">${cap(n)}</button>`).join("")}</div>`;
+    return;
+  }
+  if (sel.a === null) { c.innerHTML = ""; return; }
+  const n = S.nodes[sel.a], sh = shelterAt(n.id);
+  let h = `<button class="x" data-do="clear" aria-label="Clear selection">&times;</button><h3>${esc(n.name)}</h3><p>${cap(S.names.location[n.type])}`;
+  if (n.type === TYPE.BUILDING) h += `, ${n.waiting} of ${n.pop} people still waiting`;
+  h += `</p>`;
+  if (n.reason) h += `<p style="color:var(--blocked)">${esc(n.reason)}</p>`;
+  if (sel.b !== null) {
+    h += route.length > 1 ? `<p><b style="color:var(--route)">Route to ${esc(nm(sel.b))}: cost ${routeCost}</b> over ${route.length - 1} links</p>`
+                          : `<p style="color:var(--blocked)">No safe route to ${esc(nm(sel.b))}. Every path uses a blocked or hazardous road.</p>`;
+  } else if (!visit.length) h += `<p>Click another location to find the safest route.</p>`;
+  if (visit.length) h += `<p>${esc(visitLabel)}: reached ${visit.length} of ${S.nodes.length} locations.</p>`;
+  h += `<div class="row">`;
+  if (n.type === TYPE.BUILDING) h += `<button class="primary" data-cmd="allocate ${n.id}">Evacuate this building</button>`;
+  h += `<button data-cmd="bfs ${n.id}">Run BFS</button><button data-cmd="dfs ${n.id}">Run DFS</button></div>`;
+  if (sh) h += `<div class="row"><input type="number" id="capIn" min="1" value="${sh.cap}" aria-label="Shelter capacity"><button data-cap="${sh.id}">Set capacity</button>
+                <button data-cmd="shelter_safety ${sh.id} ${sh.safe ? 1 : 0}">${sh.safe ? "Mark unsafe" : "Mark safe"}</button></div>`;
+  c.innerHTML = h;
+}
+function drawMsg() {
+  const m = $("msg");
+  if (!lastMsg || !lastMsg.text) { m.className = "msg hint"; m.textContent = "Click two locations to find the safest route. Click a road to change its condition. Click a shelter to change its capacity."; return; }
+  m.className = "msg " + (lastMsg.ok ? "ok" : "fail");
+  m.textContent = lastMsg.text.split("\n").map(l => l.trim()).filter(Boolean).slice(0, 6).join("\n");
+}
+
+// ---------------------------------------------------------------- panels
+function header() {
+  const heap = S.heapTop >= 0 ? S.incidents.find(i => i.id === S.heapTop) : null;
+  $("stats").innerHTML = `<span><b class="num">${S.time}</b>minutes elapsed</span><span><b class="num">${S.waitingIncidents}</b>incidents waiting${heap ? ` (next: #${heap.id})` : ""}</span>
+    <span><b class="num">${S.freeResources}/${S.resources.length}</b>resources free</span><span><b class="num">${S.peopleWaiting}</b>people not yet sheltered</span>
+    <span class="${S.consistent ? "" : "bad"}">${S.consistent ? "Records consistent" : "Records INCONSISTENT"}</span>`;
+  $("bUndo").textContent = "Undo" + (S.undoSize ? " (" + S.undoSize + ")" : "");
+  $("bUndo").disabled = S.undoSize === 0;
+}
+function incidentsPane() {
+  const rank = i => (i.st <= 1 ? 0 : 1);
+  const list = S.incidents.slice().sort((a, b) => rank(a) - rank(b) || b.pri - a.pri || a.id - b.id);
+  $("incList").innerHTML = (S.heapTop >= 0 ? `<p class="note">Sorted by priority. The highlighted incident is the top of the max-heap and is dispatched next.</p>` : `<p class="note">No incident is waiting.</p>`) +
+    list.map(i => {
+      const st = S.names.incidentStatus[i.st], done = i.st >= 2;
+      return `<div class="item${done ? " done" : ""}${i.id === S.heapTop ? " next" : ""}"><div class="big">${done ? "" : i.pri}<small>${done ? "" : "priority"}</small></div>
+        <div><div class="t" data-focus="${i.loc}">#${i.id} ${S.names.incident[i.type]} at ${esc(nm(i.loc))}</div>
+        <div class="m">Severity ${i.sev}, ${i.pop} people, reported at ${i.t} min${i.res >= 0 ? ", resource #" + i.res : ""}</div></div>
+        <div class="acts"><span class="chip ${st.toLowerCase()}">${cap(st)}</span>${i.st === 1 ? `<button data-cmd="complete ${i.id}">Complete</button>` : ""}${i.st <= 1 ? `<button class="danger" data-cmd="cancel_incident ${i.id}">Cancel</button>` : ""}</div></div>`;
+    }).join("");
+}
+function resourcesPane() {
+  $("p-res").innerHTML = `<p class="note">Resources are matched to the highest-priority incident by travel cost, plus a penalty when the type is not the ideal one.</p>` + S.resources.map(r => {
+    const b = r.st === 1;
+    return `<div class="item" style="grid-template-columns:1fr auto"><div><div class="t" data-focus="${r.loc}">${esc(r.name)} <span class="m">#${r.id}</span></div>
+      <div class="m">${S.names.resource[r.type]} at ${esc(nm(r.loc))}${b ? `, working on incident #${r.inc} (travel cost ${r.cost})` : ""}</div></div>
+      <div class="acts"><span class="chip ${b ? "busy" : "available"}">${cap(S.names.resourceStatus[r.st])}</span>${b ? `<button data-cmd="release ${r.id}">Release</button>` : ""}</div></div>`;
+  }).join("");
+}
+function sheltersPane() {
+  $("p-shel").innerHTML = `<p class="note">Occupancy can never exceed capacity. Unsafe shelters are skipped and their groups are moved.</p>` + S.shelters.map(s =>
+    `<div class="item" style="grid-template-columns:1fr auto"><div><div class="t" data-focus="${s.loc}">${esc(s.name)}</div>
+      <div class="m num">${s.occ} of ${s.cap} places used at ${esc(nm(s.loc))}</div><div class="bar"><span style="width:${Math.min(100 * s.occ / s.cap, 100)}%"></span></div></div>
+      <span class="chip ${s.safe ? "safe" : "unsafe"}">${s.safe ? "Safe" : "Unsafe"}</span></div>`).join("");
+}
+function plansPane() {
+  const waiting = S.nodes.filter(n => n.type === TYPE.BUILDING && n.waiting > 0);
+  $("p-plan").innerHTML = `<div class="row" style="margin-bottom:8px"><button class="primary" data-cmd="allocate_all">Allocate everyone</button></div>` +
+    (S.allocations.length ? S.allocations.map(a => {
+      const sh = S.shelters.find(s => s.id === a.shelter);
+      return `<div class="item" style="grid-template-columns:52px 1fr auto"><div class="big">${a.people}<small>people</small></div>
+        <div><div class="t" data-focus="${a.from}">${esc(nm(a.from))}</div><div class="m">to ${sh ? esc(sh.name) : "shelter " + a.shelter}, route cost ${a.cost}, plan #${a.id}</div></div>
+        <button class="danger" data-cmd="cancel_alloc ${a.id}">Cancel</button></div>`;
+    }).join("") : `<p class="note">No evacuation plans yet. Press Allocate everyone, or click a building and choose Evacuate this building.</p>`) +
+    (waiting.length ? `<p class="note" style="margin-top:14px">Still waiting for a shelter: ${waiting.map(n => `<a href="#" data-focus="${n.id}">${esc(n.name)}</a> (${n.waiting}${n.reason ? ", " + esc(n.reason) : ""})`).join("; ")}</p>` : "");
+}
+function consolePane() {
+  $("p-con").innerHTML = history.length ? `<p class="note">Everything the planner printed, newest first.</p>` + history.map(h =>
+    `<div class="cmd">&gt; ${esc(h.cmd)}</div><pre class="out${h.ok ? "" : " fail"}">${esc(h.text || "(no output)")}</pre>`).join("") : `<p class="note">Commands you run appear here with the planner's full explanation.</p>`;
+}
+function logPane() {
+  $("p-log").innerHTML = `<p class="note">The planner's event log (newest 14 events), a linked list kept in C++.</p>` + (S.log.length ? S.log.slice().reverse().map(l => `<div class="log"><b>${l.t} min</b><span>${esc(l.text)}</span></div>`).join("") : `<p class="note">Nothing has happened yet.</p>`);
+}
+function tabsBar() {
+  const waiting = S.incidents.filter(i => i.st <= 1).length;
+  const T = [["inc", "Incidents", waiting], ["res", "Resources", S.resources.length], ["shel", "Shelters", S.shelters.length], ["plan", "Plans", S.allocations.length], ["con", "Console", ""], ["log", "Log", ""]];
+  $("tabs").innerHTML = T.map(t => `<button role="tab" class="${tab === t[0] ? "on" : ""}" data-tab="${t[0]}">${t[1]}${t[2] !== "" ? `<span class="count">${t[2]}</span>` : ""}</button>`).join("");
+  for (const t of T) $("p-" + t[0]).hidden = tab !== t[0];
+}
+function fillForm() {
+  if ($("rType").options.length) return;
+  $("rType").innerHTML = S.names.incident.map((n, i) => `<option value="${i}">${n}</option>`).join("");
+  $("rLoc").innerHTML = S.nodes.filter(n => n.type !== TYPE.JUNCTION).map(n => `<option value="${n.id}">${esc(n.name)}</option>`).join("");
+}
+function render() { if (!S) return; fillForm(); header(); tabsBar(); drawMap(); drawCard(); drawMsg(); incidentsPane(); resourcesPane(); sheltersPane(); plansPane(); consolePane(); logPane(); }
+
+// ---------------------------------------------------------------- events
+function pickNode(id) {
+  sel.edge = null;
+  if (sel.a === null || sel.b !== null) { sel.a = id; sel.b = null; routeQ = null; route = []; visit = []; visitShown = 0; render(); return; }
+  if (id === sel.a) { clearSelection(); render(); return; }
+  sel.b = id; routeQ = [sel.a, id]; visit = []; visitShown = 0;
+  send("route " + sel.a + " " + id).then(render);
+}
+document.addEventListener("click", ev => {
+  const t = ev.target.closest("[data-node],[data-edge],[data-cmd],[data-road],[data-cap],[data-tab],[data-do],[data-focus]");
+  if (!t) return;
+  if (t.dataset.node !== undefined) return pickNode(+t.dataset.node);
+  if (t.dataset.edge) { const [u, v] = t.dataset.edge.split("-").map(Number); sel.edge = { u: u, v: v }; render(); return; }
+  if (t.dataset.cmd) return act(t.dataset.cmd);
+  if (t.dataset.road) return act("road " + t.dataset.road);
+  if (t.dataset.cap) return act("shelter_cap " + t.dataset.cap + " " + $("capIn").value);
+  if (t.dataset.tab) { tab = t.dataset.tab; return render(); }
+  if (t.dataset.do === "closeEdge") { sel.edge = null; return render(); }
+  if (t.dataset.do === "clear") { clearSelection(); return render(); }
+  if (t.dataset.focus !== undefined) { ev.preventDefault(); sel.edge = null; sel.a = +t.dataset.focus; sel.b = null; routeQ = null; route = []; render(); }
+});
+document.addEventListener("keydown", ev => {
+  if (ev.key === "Escape") { clearSelection(); if (S) render(); return; }
+  if ((ev.key === "Enter" || ev.key === " ") && ev.target.matches && ev.target.matches("[data-node],[data-edge]")) { ev.preventDefault(); ev.target.dispatchEvent(new MouseEvent("click", { bubbles: true })); }
+});
+$("bAlloc").onclick = () => act("allocate_all");
+$("bNext").onclick = () => act("dispatch");
+$("bAll").onclick = () => act("dispatch_all");
+$("bUndo").onclick = () => act("undo");
+$("bAdv").onclick = () => act("advance " + ($("adv").value || 0));
+$("reload").onchange = ev => { const v = ev.target.value; ev.target.value = ""; if (v) act("reload " + v); };
+$("showPlans").onchange = () => drawMap();
+$("lab3d").onchange = () => drawMap();
+$("b2d").onclick = () => setMode(false);
+$("b3d").onclick = () => { if (!setMode(true)) alert("The 3D view is not available in this browser (WebGL could not start). The 2D map still works."); };
+document.querySelectorAll("[data-v3]").forEach(b => b.onclick = () => view3d && view3d.setView(b.dataset.v3));
+$("b2d").classList.add("on");
+$("reg").onsubmit = ev => { ev.preventDefault(); act(`register ${$("rType").value} ${$("rSev").value} ${$("rPop").value} ${$("rLoc").value}`).then(() => { tab = "inc"; render(); }); };
+
+send("state", { silent: true }).then(render);
+</script>
+<script type="module">
+// 3D view: loaded as a module so a failure here never breaks the 2D map.
+try {
+  const { createCampus3D } = await import("./campus3d.js");
+  const tip = document.getElementById("tip3d"), box = document.getElementById("three");
+  const nodeText = id => { const n = S.nodes[id]; return n ? n.name + " (" + cap(S.names.location[n.type]) + ")" : ""; };
+  view3d = createCampus3D(box, {
+    positions: POS,
+    handlers: {
+      onNode: id => pickNode(id),
+      onEdge: (u, v) => { sel.edge = { u: u, v: v }; render(); },
+      onEmpty: () => {},
+      onHover: (hit, x, y) => {
+        if (!hit || !S) { tip.style.display = "none"; return; }
+        const r = box.getBoundingClientRect();
+        tip.textContent = hit.node !== undefined ? nodeText(hit.node) : (() => { const e = S.edges.find(q => q.u === hit.edge[0] && q.v === hit.edge[1]); return e ? nm(e.u) + " - " + nm(e.v) + ": " + S.names.road[e.st] : ""; })();
+        tip.style.left = Math.min(x - r.left + 14, r.width - 270) + "px"; tip.style.top = (y - r.top + 14) + "px"; tip.style.display = "block";
+      },
+    },
+  });
+  window.__c3d = view3d;
+  window.__setMode = setMode;
+  setMode(true);                      // 3D first, since WebGL started
+} catch (e) { console.warn("3D view unavailable:", e && e.message); document.getElementById("b3d").title = "3D unavailable: " + (e && e.message); }
+</script>
+</body>
+</html>

@@ -1,0 +1,723 @@
+
+==========================================================================================
+  SCENARIO 1: A previously shortest route becomes blocked
+==========================================================================================
+  INITIAL CONDITIONS: Emergency dataset. Lecture Hall Complex (400 people) is closest to Convocation Lawn (capacity 400).
+  OPERATION:          Allocate Lecture Hall Complex, then BLOCK the first link of its shortest route while the plan is active.
+  EXPECTED RESULT:    The allocation is re-routed automatically; the blocked link is not used by any route; the new cost is higher.
+
+  ACTUAL OUTPUT:
+  Shortest route BEFORE the change:
+  Route: Lecture Hall Complex -> Convocation Lawn
+  Total cost: 4
+  Link costs: 4 = 4
+
+  Allocating 400 evacuees from Lecture Hall Complex:
+   + Allocation #1: 400 people -> Convocation Lawn (route cost 4, occupancy now 400/400)
+     Route: Lecture Hall Complex -> Convocation Lawn
+
+  >>> Blocking Lecture Hall Complex <-> Convocation Lawn (fire debris)
+  Road Lecture Hall Complex <-> Convocation Lawn changed OPEN -> BLOCKED.
+  1 allocation(s) used the changed link and must be re-planned:
+   REROUTED allocation #1 (400 people, Lecture Hall Complex -> Convocation Lawn): cost 4 -> 8
+     New route: Lecture Hall Complex -> Central Plaza -> Convocation Lawn
+
+  Shortest route AFTER the change:
+  Route: Lecture Hall Complex -> Central Plaza -> Convocation Lawn
+  Total cost: 8
+  Link costs: 4(congested) + 4 = 8
+
+  Routes from Lecture Hall Complex to all shelters (nearest first):
+   Auditorium Lawn           cost   7  free  250  SAFE     <== RECOMMENDED
+      Lecture Hall Complex -> Student Cafeteria -> Auditorium Lawn
+   Convocation Lawn          cost   8  free    0  SAFE     (full - not used)
+      Lecture Hall Complex -> Central Plaza -> Convocation Lawn
+   Parking Lot Assembly      cost  13  free  300  SAFE   
+      Lecture Hall Complex -> Student Cafeteria -> Ring Road South -> Main Gate -> Parking Lot Assembly
+   Sports Complex Ground     cost  14  free  520  SAFE   
+      Lecture Hall Complex -> Central Plaza -> Ring Road North -> Sports Complex Ground
+   Hostel Field              cost  15  free  350  SAFE   
+      Lecture Hall Complex -> Central Plaza -> East Gate -> Hostel Field
+   Cricket Ground Assembly   cost  16  free  500  SAFE   
+      Lecture Hall Complex -> Central Plaza -> Ring Road North -> North Gate -> Cricket Ground Assembly
+  Consistency check: ALL RECORDS CONSISTENT
+
+  CHECKS: old cost 4, new cost 8; new route avoids blocked link; existing allocation re-routed; records consistent.
+  RESULT: PASS
+
+==========================================================================================
+  SCENARIO 2: The nearest shelter is full
+==========================================================================================
+  INITIAL CONDITIONS: Hostel Field (capacity 350, empty) is the nearest shelter for both hostels. Boys Hostel 350 people, Girls Hostel 300.
+  OPERATION:          Allocate Boys Hostel (fills Hostel Field), then allocate Girls Hostel.
+  EXPECTED RESULT:    Hostel Field becomes exactly 350/350. Girls Hostel skips the FULL shelter, the reason is printed, and its people go to the next lowest-cost safe shelter(s) with space.
+
+  ACTUAL OUTPUT:
+  Routes from Girls Hostel before any allocation:
+
+  Routes from Girls Hostel to all shelters (nearest first):
+   Hostel Field              cost   4  free  350  SAFE     <== RECOMMENDED
+      Girls Hostel -> Hostel Field
+   Auditorium Lawn           cost  13  free  250  SAFE   
+      Girls Hostel -> Ring Road South -> Student Cafeteria -> Auditorium Lawn
+   Parking Lot Assembly      cost  13  free  300  SAFE   
+      Girls Hostel -> Ring Road South -> Main Gate -> Parking Lot Assembly
+   Convocation Lawn          cost  16  free  400  SAFE   
+      Girls Hostel -> Ring Road South -> Student Cafeteria -> Lecture Hall Complex -> Convocation Lawn
+   Sports Complex Ground     cost  23  free  520  SAFE   
+      Girls Hostel -> Ring Road South -> Central Plaza -> Ring Road North -> Sports Complex Ground
+   Cricket Ground Assembly   cost  25  free  500  SAFE   
+      Girls Hostel -> Ring Road South -> Central Plaza -> Ring Road North -> North Gate -> Cricket Ground Assembly
+
+  Allocating 350 evacuees from Boys Hostel:
+   + Allocation #1: 350 people -> Hostel Field (route cost 3, occupancy now 350/350)
+     Route: Boys Hostel -> Hostel Field
+
+  Allocating 300 evacuees from Girls Hostel:
+   - Hostel Field (cost 4): FULL (350/350) -> skipped
+   + Allocation #2: 250 people -> Auditorium Lawn (route cost 13, occupancy now 250/250)
+     Route: Girls Hostel -> Ring Road South -> Student Cafeteria -> Auditorium Lawn
+     Why this alternative: nearer option(s) rejected -> Hostel Field is FULL; this is the next lowest-cost SAFE shelter with free space.
+   + Allocation #3: 50 people -> Parking Lot Assembly (route cost 13, occupancy now 50/300)
+     Route: Girls Hostel -> Ring Road South -> Main Gate -> Parking Lot Assembly
+     Why this alternative: nearer option(s) rejected -> Hostel Field is FULL; Auditorium Lawn became FULL; this is the next lowest-cost SAFE shelter with free space.
+
+  ID  Shelter                  Location (node)                 Capacity  Occupancy   Free  Safety
+  -----------------------------------------------------------------------------------------------
+  1   Sports Complex Ground    Sports Complex Ground (19)           600         80    520  SAFE
+  2   Cricket Ground Assembly  Cricket Ground Assembly (20)         500          0    500  SAFE
+  3   Convocation Lawn         Convocation Lawn (21)                400          0    400  SAFE
+  4   Auditorium Lawn          Auditorium Lawn (22)                 250        250      0  SAFE
+  5   Parking Lot Assembly     Parking Lot Assembly (23)            300         50    250  SAFE
+  6   Hostel Field             Hostel Field (24)                    350        350      0  SAFE
+  Consistency check: ALL RECORDS CONSISTENT
+
+  CHECKS: Hostel Field 350/350; no Girls Hostel group sent to it; all 300 placed elsewhere; no shelter over capacity.
+  RESULT: PASS
+
+==========================================================================================
+  SCENARIO 3: The nearest shelter is unsafe
+==========================================================================================
+  INITIAL CONDITIONS: Auditorium Lawn is the nearest shelter for Student Cafeteria (cost 4) and Central Library (cost 3).
+  OPERATION:          Allocate Cafeteria; then mark Auditorium Lawn UNSAFE (gas drifting from the cafeteria leak); then allocate Central Library.
+  EXPECTED RESULT:    Cafeteria group is moved out of the unsafe shelter automatically; Library skips the unsafe shelter with a printed reason; no group remains in an unsafe shelter.
+
+  ACTUAL OUTPUT:
+
+  Allocating 200 evacuees from Student Cafeteria:
+   + Allocation #1: 200 people -> Auditorium Lawn (route cost 4, occupancy now 200/250)
+     Route: Student Cafeteria -> Auditorium Lawn
+
+  >>> Auditorium Lawn declared UNSAFE
+  Auditorium Lawn is now UNSAFE.
+  Moving group of allocation #1 away from unsafe shelter.
+  Allocation #1 cancelled: 200 people returned to Student Cafeteria (waiting), Auditorium Lawn occupancy now 0/250.
+
+  Allocating 200 evacuees from Student Cafeteria:
+   - Auditorium Lawn (cost 4): UNSAFE -> skipped
+   + Allocation #2: 200 people -> Convocation Lawn (route cost 7, occupancy now 200/400)
+     Route: Student Cafeteria -> Lecture Hall Complex -> Convocation Lawn
+     Why this alternative: nearer option(s) rejected -> Auditorium Lawn is UNSAFE; this is the next lowest-cost SAFE shelter with free space.
+
+  Allocating 250 evacuees from Central Library:
+   - Auditorium Lawn (cost 3): UNSAFE -> skipped
+   + Allocation #3: 200 people -> Convocation Lawn (route cost 6, occupancy now 400/400)
+     Route: Central Library -> Central Plaza -> Convocation Lawn
+     Why this alternative: nearer option(s) rejected -> Auditorium Lawn is UNSAFE; this is the next lowest-cost SAFE shelter with free space.
+   + Allocation #4: 50 people -> Sports Complex Ground (route cost 11, occupancy now 130/600)
+     Route: Central Library -> Faculty Corridor -> Engineering Block B -> Sports Complex Ground
+     Why this alternative: nearer option(s) rejected -> Auditorium Lawn is UNSAFE; Convocation Lawn became FULL; this is the next lowest-cost SAFE shelter with free space.
+
+  ID  Shelter                  Location (node)                 Capacity  Occupancy   Free  Safety
+  -----------------------------------------------------------------------------------------------
+  1   Sports Complex Ground    Sports Complex Ground (19)           600        130    470  SAFE
+  2   Cricket Ground Assembly  Cricket Ground Assembly (20)         500          0    500  SAFE
+  3   Convocation Lawn         Convocation Lawn (21)                400        400      0  SAFE
+  4   Auditorium Lawn          Auditorium Lawn (22)                 250          0    250  UNSAFE
+  5   Parking Lot Assembly     Parking Lot Assembly (23)            300          0    300  SAFE
+  6   Hostel Field             Hostel Field (24)                    350          0    350  SAFE
+  Consistency check: ALL RECORDS CONSISTENT
+
+  CHECKS: no allocation points to Auditorium Lawn; Cafeteria and Library fully placed in safe shelters.
+  RESULT: PASS
+
+==========================================================================================
+  SCENARIO 4: Multiple incidents with different priorities
+==========================================================================================
+  INITIAL CONDITIONS: 10 waiting incidents, severity 2-5, population 8-350, received t=1..25, clock t=30.
+  OPERATION:          Show heap; register a new gas leak that ties with #107; update #109 (more people trapped); advance clock 10 min (heap rebuild); extract every incident.
+  EXPECTED RESULT:    Extraction order never increases in priority; the tie is broken by higher severity (new incident before #107); heap property holds after every operation.
+
+  ACTUAL OUTPUT:
+
+  Priority = 50*severity + min(population,200)/2 + min(2*waitingMinutes, 60)   (clock t=30)
+  ID        50*sev  pop part  wait part  Priority
+  -----------------------------------------------
+  101          250        90         56       396
+  102          200       100         50       350
+  103          150       100         44       294
+  104          150         7         58       215
+  105          200        30         36       266
+  106          250        12         30       292
+  107          100       100         40       240
+  108          100        20         20       140
+  109          150         4         16       170
+  110          200        10         10       220
+
+  Binary max heap of WAITING incidents (array order, index: id[priority])
+  0:#101[396]  1:#102[350]  2:#103[294]  3:#104[215]  4:#105[266]  5:#106[292]  
+  6:#107[240]  7:#108[140]  8:#109[170]  9:#110[220]  
+  Heap by levels:
+   level 0: #101(396) 
+   level 1: #102(350) #103(294) 
+   level 2: #104(215) #105(266) #106(292) #107(240) 
+   level 3: #108(140) #109(170) #110(220) 
+  Highest priority (root): #101 Fire at Science Labs Complex, priority 396
+
+  >>> Register: Gas leak, severity 4, 80 people, Engineering Block A
+  Registered incident #111 (Gas leak at Engineering Block A), priority 240.
+  >>> Update #109: 120 people now trapped
+  Incident #109 updated: severity 3, population 120, priority 170 -> 226.
+  >>> Advance clock by 10 minutes
+  Clock advanced by 10 min to t=40. Waiting priorities recomputed and heap rebuilt.
+
+  Priority = 50*severity + min(population,200)/2 + min(2*waitingMinutes, 60)   (clock t=40)
+  ID        50*sev  pop part  wait part  Priority
+  -----------------------------------------------
+  101          250        90         60       400
+  102          200       100         60       360
+  103          150       100         60       310
+  104          150         7         60       217
+  105          200        30         56       286
+  106          250        12         50       312
+  107          100       100         60       260
+  108          100        20         40       160
+  109          150        60         36       246
+  110          200        10         30       240
+  111          200        40         20       260
+
+  Binary max heap of WAITING incidents (array order, index: id[priority])
+  0:#101[400]  1:#102[360]  2:#106[312]  3:#109[246]  4:#105[286]  5:#103[310]  
+  6:#107[260]  7:#108[160]  8:#104[217]  9:#110[240]  10:#111[260]  
+  Heap by levels:
+   level 0: #101(400) 
+   level 1: #102(360) #106(312) 
+   level 2: #109(246) #105(286) #103(310) #107(260) 
+   level 3: #108(160) #104(217) #110(240) #111(260) 
+  Highest priority (root): #101 Fire at Science Labs Complex, priority 400
+
+  Extracting all incidents (demonstration only - the scenario reloads the data afterwards):
+    1. #101  priority 400  severity 5  received t=2  Fire at Science Labs Complex
+    2. #102  priority 360  severity 4  received t=5  Gas leak at Student Cafeteria
+    3. #106  priority 312  severity 5  received t=15  Trapped persons at Central Library
+    4. #103  priority 310  severity 3  received t=8  Structural damage at Engineering Block B
+    5. #105  priority 286  severity 4  received t=12  Fire at Computer Science Dept
+    6. #111  priority 260  severity 4  received t=30  Gas leak at Engineering Block A
+    7. #107  priority 260  severity 2  received t=10  Flooding at Boys Hostel
+    8. #109  priority 246  severity 3  received t=22  Trapped persons at Girls Hostel
+    9. #110  priority 240  severity 4  received t=25  Chemical spill at Maintenance Workshop
+   10. #104  priority 217  severity 3  received t=1  Medical emergency at Lecture Hall Complex
+   11. #108  priority 160  severity 2  received t=20  Other at Administration Block
+
+  CHECKS: heap valid after insert/update/rebuild: yes; extraction order non-increasing: yes; new incident (#111) extracted before #107: yes
+  RESULT: PASS
+
+==========================================================================================
+  SCENARIO 5: Insufficient rescue resources
+==========================================================================================
+  INITIAL CONDITIONS: 6 available resources, 10 waiting incidents.
+  OPERATION:          Dispatch all possible; try one more dispatch; complete incident #101; dispatch again.
+  EXPECTED RESULT:    6 highest-priority incidents get one resource each; 4 stay WAITING in the heap with an 'insufficient resources' message; after a task completes, the freed resource takes the next highest-priority incident.
+
+  ACTUAL OUTPUT:
+  DISPATCHED Fire Truck Alpha (#201, Fire truck) from Main Gate -> incident #101 Fire at Science Labs Complex [priority 396], travel cost 20
+  DISPATCHED Hazmat Unit (#204, Hazmat unit) from North Gate -> incident #102 Gas leak at Student Cafeteria [priority 350], travel cost 16
+  DISPATCHED Rescue Team Bravo (#203, Rescue team) from Central Plaza -> incident #103 Structural damage at Engineering Block B [priority 294], travel cost 6
+  DISPATCHED Ambulance 2 (#205, Ambulance) from East Gate -> incident #106 Trapped persons at Central Library [priority 292], travel cost 8 (not the ideal type, +15 penalty was applied)
+  DISPATCHED Security Response Team (#206, Security team) from Administration Block -> incident #105 Fire at Computer Science Dept [priority 266], travel cost 16 (not the ideal type, +15 penalty was applied)
+  DISPATCHED Ambulance 1 (#202, Ambulance) from Medical Center -> incident #107 Flooding at Boys Hostel [priority 240], travel cost 15 (not the ideal type, +15 penalty was applied)
+  INSUFFICIENT RESOURCES: all 6 resources are busy. 4 incident(s) stay queued by priority (next: #110, priority 220).
+  6 incident(s) dispatched in this round. Available resources: 0, waiting incidents: 4.
+
+  >>> One more dispatch attempt:
+  INSUFFICIENT RESOURCES: all 6 resources are busy. 4 incident(s) stay queued by priority (next: #110, priority 220).
+
+  REPORT: Active rescue tasks ranked by travel cost, shortest first (insertion sort)
+  Resource                Incident  Incident location         Travel  Priority
+  ----------------------------------------------------------------------------
+  Rescue Team Bravo       #103      Engineering Block B            6       294
+  Ambulance 2             #106      Central Library                8       292
+  Ambulance 1             #107      Boys Hostel                   15       240
+  Hazmat Unit             #102      Student Cafeteria             16       350
+  Security Response Team  #105      Computer Science Dept         16       266
+  Fire Truck Alpha        #101      Science Labs Complex          20       396
+
+  >>> Completing incident #101, then dispatching again (next in line: #110)
+  Incident #101 COMPLETED. Fire Truck Alpha is AVAILABLE again at Science Labs Complex.
+  DISPATCHED Fire Truck Alpha (#201, Fire truck) from Science Labs Complex -> incident #110 Chemical spill at Maintenance Workshop [priority 220], travel cost 20 (not the ideal type, +15 penalty was applied)
+
+  ID   Resource                Type           Current location        Status     Assigned incident
+  -----------------------------------------------------------------------------------------------
+  201  Fire Truck Alpha        Fire truck     Science Labs Complex    BUSY       #110 (travel cost 20)
+  202  Ambulance 1             Ambulance      Medical Center          BUSY       #107 (travel cost 15)
+  203  Rescue Team Bravo       Rescue team    Central Plaza           BUSY       #103 (travel cost 6)
+  204  Hazmat Unit             Hazmat unit    North Gate              BUSY       #102 (travel cost 16)
+  205  Ambulance 2             Ambulance      East Gate               BUSY       #106 (travel cost 8)
+  206  Security Response Team  Security team  Administration Block    BUSY       #105 (travel cost 16)
+  Consistency check: ALL RECORDS CONSISTENT
+
+  CHECKS: 6 dispatched, 4 left waiting; lowest dispatched priority 240 >= highest waiting priority 220; freed resource took the next incident.
+  RESULT: PASS
+
+==========================================================================================
+  SCENARIO 6: Some locations become disconnected
+==========================================================================================
+  INITIAL CONDITIONS: All locations connected. Maintenance Workshop has 40 workers and incident #110 (chemical spill).
+  OPERATION:          Block both Workshop roads and the two links joining the hostel area to the main campus; escalate #110 to severity 5; run BFS, disconnected-zone report, allocate the Workshop, dispatch all; then remove one blockage.
+  EXPECTED RESULT:    BFS from Main Gate cannot reach the hostel area or the Workshop; only the Workshop is cut off from every safe shelter (the hostel area still has Hostel Field); its 40 people are unserved with a reason; #110 stays WAITING while other incidents are dispatched; removing a blockage reconnects the Workshop.
+
+  ACTUAL OUTPUT:
+  Road Maintenance Workshop <-> East Gate changed OPEN -> BLOCKED.
+  Road Maintenance Workshop <-> Boys Hostel changed OPEN -> BLOCKED.
+  Road East Gate <-> Central Plaza changed OPEN -> BLOCKED.
+  Road Girls Hostel <-> Ring Road South changed OPEN -> BLOCKED.
+
+  BFS from Main Gate (queue-based, only OPEN/CONGESTED links):
+    1. Main Gate                  level 0
+    2. Ring Road South            level 1
+    3. Parking Road               level 1
+    4. Parking Lot Assembly       level 1
+    5. Administration Block       level 2
+    6. Student Cafeteria          level 2
+    7. Central Plaza              level 2
+    8. Medical Center             level 2
+    9. Lecture Hall Complex       level 3
+   10. Auditorium Lawn            level 3
+   11. Central Library            level 3
+   12. Ring Road North            level 3
+   13. Faculty Corridor           level 3
+   14. Convocation Lawn           level 3
+   15. North Gate                 level 4
+   16. Engineering Block A        level 4
+   17. Sports Complex Ground      level 4
+   18. Engineering Block B        level 4
+   19. Computer Science Dept      level 4
+   20. Cricket Ground Assembly    level 5
+   21. Science Labs Complex       level 5
+  Reachable: 21 of 26 locations.
+  NOT reachable from Main Gate: East Gate; Boys Hostel; Girls Hostel; Hostel Field; Maintenance Workshop; 
+  Shelters reachable: Sports Complex Ground Cricket Ground Assembly Convocation Lawn Auditorium Lawn Parking Lot Assembly 
+
+  Safe network has 3 connected component(s).
+   Component 1: Main Gate; North Gate; Administration Block; Central Library; Engineering Block A; Engineering Block B; Computer Science Dept; Science Labs Complex; Lecture Hall Complex; Student Cafeteria; Medical Center; Ring Road North; Ring Road South; Central Plaza; Faculty Corridor; Parking Road; Sports Complex Ground; Cricket Ground Assembly; Convocation Lawn; Auditorium Lawn; Parking Lot Assembly; 
+   Component 2: East Gate; Boys Hostel; Girls Hostel; Hostel Field; 
+   Component 3: Maintenance Workshop; 
+
+  Locations with NO safe route to any SAFE shelter (disconnected zones): 1
+   - Maintenance Workshop (BUILDING)
+
+  Unserved evacuees (people still waiting in buildings):
+   - Administration Block      120 people. Reason: not allocated yet.
+   - Central Library           250 people. Reason: not allocated yet.
+   - Engineering Block A       300 people. Reason: not allocated yet.
+   - Engineering Block B       280 people. Reason: not allocated yet.
+   - Computer Science Dept     220 people. Reason: not allocated yet.
+   - Science Labs Complex      180 people. Reason: not allocated yet.
+   - Lecture Hall Complex      400 people. Reason: not allocated yet.
+   - Student Cafeteria         200 people. Reason: not allocated yet.
+   - Boys Hostel               350 people. Reason: not allocated yet.
+   - Girls Hostel              300 people. Reason: not allocated yet.
+   - Medical Center             60 people. Reason: not allocated yet.
+   - Maintenance Workshop       40 people. Reason: not allocated yet. [DISCONNECTED]
+  Total unserved/waiting: 2700
+
+  Allocating 40 evacuees from Maintenance Workshop:
+   - Sports Complex Ground: no safe route (skipped)
+   - Cricket Ground Assembly: no safe route (skipped)
+   - Convocation Lawn: no safe route (skipped)
+   - Auditorium Lawn: no safe route (skipped)
+   - Parking Lot Assembly: no safe route (skipped)
+   - Hostel Field: no safe route (skipped)
+   ! UNSERVED: 40 people remain at Maintenance Workshop. Reason: no safe route to any shelter (location disconnected).
+  Incident #110 updated: severity 5, population 20, priority 220 -> 270.
+  DISPATCHED Fire Truck Alpha (#201, Fire truck) from Main Gate -> incident #101 Fire at Science Labs Complex [priority 396], travel cost 20
+  DISPATCHED Hazmat Unit (#204, Hazmat unit) from North Gate -> incident #102 Gas leak at Student Cafeteria [priority 350], travel cost 16
+  DISPATCHED Rescue Team Bravo (#203, Rescue team) from Central Plaza -> incident #103 Structural damage at Engineering Block B [priority 294], travel cost 6
+  DISPATCHED Security Response Team (#206, Security team) from Administration Block -> incident #106 Trapped persons at Central Library [priority 292], travel cost 12 (not the ideal type, +15 penalty was applied)
+  Incident #110 (priority 270) cannot be served now: no available resource has a safe route to Maintenance Workshop. It stays in the queue.
+  DISPATCHED Ambulance 1 (#202, Ambulance) from Medical Center -> incident #105 Fire at Computer Science Dept [priority 266], travel cost 18 (not the ideal type, +15 penalty was applied)
+  Incident #110 (priority 270) cannot be served now: no available resource has a safe route to Maintenance Workshop. It stays in the queue.
+  DISPATCHED Ambulance 2 (#205, Ambulance) from East Gate -> incident #107 Flooding at Boys Hostel [priority 240], travel cost 8 (not the ideal type, +15 penalty was applied)
+  INSUFFICIENT RESOURCES: all 6 resources are busy. 4 incident(s) stay queued by priority (next: #110, priority 270).
+  6 incident(s) dispatched in this round. Available resources: 0, waiting incidents: 4.
+
+  >>> Removing blockage Maintenance Workshop <-> East Gate
+  Road Maintenance Workshop <-> East Gate changed BLOCKED -> OPEN.
+
+  Allocating 40 evacuees from Maintenance Workshop:
+   + Allocation #1: 40 people -> Hostel Field (route cost 10, occupancy now 40/350)
+     Route: Maintenance Workshop -> East Gate -> Hostel Field
+  Consistency check: ALL RECORDS CONSISTENT
+
+  CHECKS: Workshop unreachable and reported disconnected; hostels reachable from Hostel Field; 0 allocated while cut off; #110 kept WAITING; reconnected and evacuated after repair.
+  RESULT: PASS
+
+==========================================================================================
+  SCENARIO 7: Road and shelter updates while the program is running
+==========================================================================================
+  INITIAL CONDITIONS: Emergency dataset; all buildings allocated (highest risk first) and resources dispatched.
+  OPERATION:          (a) raise Hostel Field capacity 350 -> 450 and allocate unserved people again; (b) mark the busiest evacuation link HAZARDOUS; (c) undo (top of stack = road change); (d) undo again (capacity change).
+  EXPECTED RESULT:    (a) new space is used, no shelter exceeds capacity; (b) affected allocations are re-routed so no route uses the hazardous link; (c) link status restored (LIFO); (d) refused because occupancy is now above the old capacity.
+
+  ACTUAL OUTPUT:
+
+  Summary: 2320 people allocated in this run; 380 people still unserved.
+  DISPATCHED Fire Truck Alpha (#201, Fire truck) from Main Gate -> incident #101 Fire at Science Labs Complex [priority 396], travel cost 20
+  DISPATCHED Hazmat Unit (#204, Hazmat unit) from North Gate -> incident #102 Gas leak at Student Cafeteria [priority 350], travel cost 16
+  DISPATCHED Rescue Team Bravo (#203, Rescue team) from Central Plaza -> incident #103 Structural damage at Engineering Block B [priority 294], travel cost 6
+  DISPATCHED Ambulance 2 (#205, Ambulance) from East Gate -> incident #106 Trapped persons at Central Library [priority 292], travel cost 8 (not the ideal type, +15 penalty was applied)
+  DISPATCHED Security Response Team (#206, Security team) from Administration Block -> incident #105 Fire at Computer Science Dept [priority 266], travel cost 16 (not the ideal type, +15 penalty was applied)
+  DISPATCHED Ambulance 1 (#202, Ambulance) from Medical Center -> incident #107 Flooding at Boys Hostel [priority 240], travel cost 15 (not the ideal type, +15 penalty was applied)
+  INSUFFICIENT RESOURCES: all 6 resources are busy. 4 incident(s) stay queued by priority (next: #110, priority 220).
+  6 incident(s) dispatched in this round. Available resources: 0, waiting incidents: 4.
+  People unserved after the first allocation: 380
+
+  >>> (a) Temporary tents: Hostel Field capacity 350 -> 450
+  Hostel Field capacity changed 350 -> 450 (occupancy 350).
+
+  Allocation order (highest incident risk first, then larger population):
+   Administration Block[140], Engineering Block A[0], Medical Center[0]
+
+  Allocating 20 evacuees from Administration Block:
+   - Parking Lot Assembly (cost 4): FULL (300/300) -> skipped
+   - Auditorium Lawn (cost 10): FULL (250/250) -> skipped
+   - Convocation Lawn (cost 13): FULL (400/400) -> skipped
+   + Allocation #15: 20 people -> Hostel Field (route cost 13, occupancy now 370/450)
+     Route: Administration Block -> Ring Road South -> Girls Hostel -> Hostel Field
+     Why this alternative: nearer option(s) rejected -> Parking Lot Assembly is FULL; Auditorium Lawn is FULL; Convocation Lawn is FULL; this is the next lowest-cost SAFE shelter with free space.
+
+  Allocating 300 evacuees from Engineering Block A:
+   - Sports Complex Ground (cost 8): FULL (600/600) -> skipped
+   - Cricket Ground Assembly (cost 10): FULL (500/500) -> skipped
+   - Auditorium Lawn (cost 10): FULL (250/250) -> skipped
+   - Convocation Lawn (cost 12): FULL (400/400) -> skipped
+   + Allocation #16: 80 people -> Hostel Field (route cost 19, occupancy now 450/450)
+     Route: Engineering Block A -> Ring Road North -> Central Plaza -> East Gate -> Hostel Field
+     Why this alternative: nearer option(s) rejected -> Sports Complex Ground is FULL; Cricket Ground Assembly is FULL; Auditorium Lawn is FULL; Convocation Lawn is FULL; this is the next lowest-cost SAFE shelter with free space.
+   - Parking Lot Assembly (cost 22): FULL (300/300) -> skipped
+   ! UNSERVED: 220 people remain at Engineering Block A. Reason: all reachable shelters are full or unsafe.
+
+  Allocating 60 evacuees from Medical Center:
+   - Parking Lot Assembly (cost 5): FULL (300/300) -> skipped
+   - Auditorium Lawn (cost 12): FULL (250/250) -> skipped
+   - Convocation Lawn (cost 15): FULL (400/400) -> skipped
+   - Hostel Field (cost 15): FULL (450/450) -> skipped
+   - Sports Complex Ground (cost 22): FULL (600/600) -> skipped
+   - Cricket Ground Assembly (cost 24): FULL (500/500) -> skipped
+   ! UNSERVED: 60 people remain at Medical Center. Reason: all reachable shelters are full or unsafe.
+
+  Summary: 100 people allocated in this run; 280 people still unserved.
+
+  >>> (b) Busiest link Engineering Block B <-> Sports Complex Ground (load 500) becomes HAZARDOUS
+  Road Engineering Block B <-> Sports Complex Ground changed OPEN -> HAZARDOUS.
+  2 allocation(s) used the changed link and must be re-planned:
+   REROUTED allocation #3 (280 people, Engineering Block B -> Sports Complex Ground): cost 6 -> 10
+     New route: Engineering Block B -> Engineering Block A -> Ring Road North -> Sports Complex Ground
+   REROUTED allocation #6 (220 people, Computer Science Dept -> Sports Complex Ground): cost 10 -> 10
+     New route: Computer Science Dept -> Faculty Corridor -> Ring Road North -> Sports Complex Ground
+  Consistency check: ALL RECORDS CONSISTENT
+
+  REPORT: Critical bottlenecks - links ranked by load/capacity (merge sort)
+  Link                                                  Load   Cap   Use %  Status     Note
+  --------------------------------------------------------------------------------------------------------
+  Engineering Block A <-> Ring Road North                360   250    144%  OPEN       OVERLOADED - stagger evacuation
+  Engineering Block A <-> Engineering Block B            280   200    140%  OPEN       OVERLOADED - stagger evacuation
+  Girls Hostel <-> Ring Road South                       320   250    128%  OPEN       OVERLOADED - stagger evacuation
+  Lecture Hall Complex <-> Student Cafeteria             240   200    120%  OPEN       OVERLOADED - stagger evacuation
+  Boys Hostel <-> Hostel Field                           350   300    116%  OPEN       OVERLOADED - stagger evacuation
+  Computer Science Dept <-> Faculty Corridor             220   200    110%  OPEN       OVERLOADED - stagger evacuation
+  Ring Road North <-> Faculty Corridor                   220   200    110%  OPEN       OVERLOADED - stagger evacuation
+  Ring Road North <-> Sports Complex Ground              520   500    104%  OPEN       OVERLOADED - stagger evacuation
+  Main Gate <-> Parking Lot Assembly                     300   300    100%  OPEN       NEAR CAPACITY
+  Student Cafeteria <-> Auditorium Lawn                  200   200    100%  OPEN       NEAR CAPACITY
+  Student Cafeteria <-> Ring Road South                  240   250     96%  OPEN       NEAR CAPACITY
+  Science Labs Complex <-> Cricket Ground Assembly       180   200     90%  OPEN       NEAR CAPACITY
+  North Gate <-> Cricket Ground Assembly                 320   400     80%  OPEN       NEAR CAPACITY
+  Administration Block <-> Ring Road South               120   150     80%  OPEN       NEAR CAPACITY
+  Ring Road North <-> Central Plaza                      420   600     70%  OPEN       
+  Central Library <-> Central Plaza                      200   300     66%  OPEN       
+  North Gate <-> Ring Road North                         320   500     64%  OPEN       
+  Main Gate <-> Ring Road South                          300   500     60%  OPEN       
+  Central Plaza <-> Convocation Lawn                     240   400     60%  OPEN       
+  Ring Road South <-> Central Plaza                      340   600     56%  CONGESTED  slow (+50% cost)
+  Lecture Hall Complex <-> Convocation Lawn              160   400     40%  OPEN       
+  East Gate <-> Maintenance Workshop                      40   100     40%  OPEN       
+  East Gate <-> Central Plaza                            120   400     30%  OPEN       
+  East Gate <-> Hostel Field                              80   300     26%  OPEN       
+  Central Library <-> Auditorium Lawn                     50   200     25%  OPEN       
+  Girls Hostel <-> Hostel Field                           20   300      6%  OPEN       
+  Engineering Block B <-> Sports Complex Ground            0   300      0%  HAZARDOUS  CLOSED
+  Science Labs Complex <-> Ring Road North                 0   150      0%  HAZARDOUS  CLOSED
+  Lecture Hall Complex <-> Central Plaza                   0   400      0%  CONGESTED  slow (+50% cost)
+
+  >>> (c) Undo
+  Undo stack (top first):
+   1. Road Engineering Block B <-> Sports Complex Ground OPEN -> HAZARDOUS
+   2. Capacity of Hostel Field 350 -> 450
+  Undoing: Road Engineering Block B <-> Sports Complex Ground OPEN -> HAZARDOUS
+  Road Engineering Block B <-> Sports Complex Ground changed HAZARDOUS -> OPEN.
+  All 16 existing allocations still use safe routes (costs refreshed).
+
+  >>> (d) Undo again
+  Undoing: Capacity of Hostel Field 350 -> 450
+  [REJECTED] Cannot undo: Hostel Field now holds 450 people, more than the old capacity 350. Cancel or revise allocations first.
+  Consistency check: ALL RECORDS CONSISTENT
+
+  CHECKS: unserved 380 -> 280; no route uses the hazardous link; road undo restored OPEN; capacity undo correctly refused; records consistent.
+  RESULT: PASS
+
+==========================================================================================
+  SCENARIO 8: Invalid input is rejected
+==========================================================================================
+  INITIAL CONDITIONS: Emergency dataset, nothing allocated or dispatched.
+  OPERATION:          Call the real program functions with 16 invalid inputs/operations.
+  EXPECTED RESULT:    Every one is rejected with a message, and no record changes.
+
+  ACTUAL OUTPUT:
+  Menu input "abc"
+   -> parseIntStrict: rejected as expected
+
+  Menu input "12x"
+   -> parseIntStrict: rejected as expected
+
+  Menu input ""
+   -> parseIntStrict: rejected as expected
+
+  Menu input "3.5"
+   -> parseIntStrict: rejected as expected
+
+  Menu input "99999999999"
+   -> parseIntStrict: rejected as expected
+
+  [REJECTED] Location ID out of range (valid 0-25).
+   -> road to location 99: rejected as expected
+
+  [REJECTED] There is no road/corridor between Main Gate and Engineering Block A.
+   -> road that does not exist: rejected as expected
+
+  [REJECTED] Invalid road status code 7.
+   -> road status code 7: rejected as expected
+
+  [REJECTED] Capacity must be between 1 and 10000.
+   -> negative shelter capacity: rejected as expected
+
+  [REJECTED] Sports Complex Ground already holds 80 people; capacity cannot be set below occupancy (50).
+   -> capacity below occupancy: rejected as expected
+
+  [REJECTED] Severity must be 1-5 (got 9).
+   -> severity 9: rejected as expected
+
+  [REJECTED] Location ID 500 does not exist.
+   -> incident at location 500: rejected as expected
+
+  [REJECTED] Incident ID 101 already exists (IDs must be unique).
+   -> duplicate incident ID 101: rejected as expected
+
+  [REJECTED] Incident #105 is WAITING; only DISPATCHED incidents can be completed.
+   -> complete a task that was never dispatched: rejected as expected
+
+  [REJECTED] Sports Complex Ground is a SHELTER, not a building with evacuees.
+   -> allocate evacuees from a shelter node: rejected as expected
+
+  [REJECTED] Allocation #12345 does not exist.
+   -> cancel allocation #12345: rejected as expected
+
+  Consistency check: ALL RECORDS CONSISTENT
+
+  CHECKS: 16/16 invalid operations rejected; undo stack, incidents, allocations and roads unchanged.
+  RESULT: PASS
+
+==========================================================================================
+  SCENARIO 9: Shelter capacity is never exceeded
+==========================================================================================
+  INITIAL CONDITIONS: 2,700 people in 12 buildings, but only 2,320 free shelter places (6 shelters, total capacity 2,400, 80 already used).
+  OPERATION:          Allocate every building; then try to over-fill a full shelter by revising an allocation and by lowering a capacity.
+  EXPECTED RESULT:    Shelters fill to exactly 100% at most; the extra people are reported as unserved; both over-allocation attempts are rejected.
+
+  ACTUAL OUTPUT:
+
+  Allocation order (highest incident risk first, then larger population):
+   Science Labs Complex[396], Student Cafeteria[350], Engineering Block B[294], Central Library[292], Computer Science Dept[266], Boys Hostel[240], Maintenance Workshop[220], Lecture Hall Complex[215], Girls Hostel[170], Administration Block[140], Engineering Block A[0], Medical Center[0]
+
+  Allocating 180 evacuees from Science Labs Complex:
+   + Allocation #1: 180 people -> Cricket Ground Assembly (route cost 7, occupancy now 180/500)
+     Route: Science Labs Complex -> Cricket Ground Assembly
+
+  Allocating 200 evacuees from Student Cafeteria:
+   + Allocation #2: 200 people -> Auditorium Lawn (route cost 4, occupancy now 200/250)
+     Route: Student Cafeteria -> Auditorium Lawn
+
+  Allocating 280 evacuees from Engineering Block B:
+   + Allocation #3: 280 people -> Sports Complex Ground (route cost 6, occupancy now 360/600)
+     Route: Engineering Block B -> Sports Complex Ground
+
+  Allocating 250 evacuees from Central Library:
+   + Allocation #4: 50 people -> Auditorium Lawn (route cost 3, occupancy now 250/250)
+     Route: Central Library -> Auditorium Lawn
+   + Allocation #5: 200 people -> Convocation Lawn (route cost 6, occupancy now 200/400)
+     Route: Central Library -> Central Plaza -> Convocation Lawn
+     Why this alternative: nearer option(s) rejected -> Auditorium Lawn became FULL; this is the next lowest-cost SAFE shelter with free space.
+
+  Allocating 220 evacuees from Computer Science Dept:
+   - Auditorium Lawn (cost 8): FULL (250/250) -> skipped
+   + Allocation #6: 220 people -> Sports Complex Ground (route cost 10, occupancy now 580/600)
+     Route: Computer Science Dept -> Faculty Corridor -> Engineering Block B -> Sports Complex Ground
+     Why this alternative: nearer option(s) rejected -> Auditorium Lawn is FULL; this is the next lowest-cost SAFE shelter with free space.
+
+  Allocating 350 evacuees from Boys Hostel:
+   + Allocation #7: 350 people -> Hostel Field (route cost 3, occupancy now 350/350)
+     Route: Boys Hostel -> Hostel Field
+
+  Allocating 40 evacuees from Maintenance Workshop:
+   - Hostel Field (cost 9): FULL (350/350) -> skipped
+   + Allocation #8: 40 people -> Convocation Lawn (route cost 15, occupancy now 240/400)
+     Route: Maintenance Workshop -> East Gate -> Central Plaza -> Convocation Lawn
+     Why this alternative: nearer option(s) rejected -> Hostel Field is FULL; this is the next lowest-cost SAFE shelter with free space.
+
+  Allocating 400 evacuees from Lecture Hall Complex:
+   + Allocation #9: 160 people -> Convocation Lawn (route cost 4, occupancy now 400/400)
+     Route: Lecture Hall Complex -> Convocation Lawn
+   - Auditorium Lawn (cost 7): FULL (250/250) -> skipped
+   + Allocation #10: 240 people -> Parking Lot Assembly (route cost 13, occupancy now 240/300)
+     Route: Lecture Hall Complex -> Student Cafeteria -> Ring Road South -> Main Gate -> Parking Lot Assembly
+     Why this alternative: nearer option(s) rejected -> Convocation Lawn became FULL; Auditorium Lawn is FULL; this is the next lowest-cost SAFE shelter with free space.
+
+  Allocating 300 evacuees from Girls Hostel:
+   - Hostel Field (cost 4): FULL (350/350) -> skipped
+   - Auditorium Lawn (cost 13): FULL (250/250) -> skipped
+   + Allocation #11: 60 people -> Parking Lot Assembly (route cost 13, occupancy now 300/300)
+     Route: Girls Hostel -> Ring Road South -> Main Gate -> Parking Lot Assembly
+     Why this alternative: nearer option(s) rejected -> Hostel Field is FULL; Auditorium Lawn is FULL; this is the next lowest-cost SAFE shelter with free space.
+   - Convocation Lawn (cost 16): FULL (400/400) -> skipped
+   + Allocation #12: 20 people -> Sports Complex Ground (route cost 23, occupancy now 600/600)
+     Route: Girls Hostel -> Ring Road South -> Central Plaza -> Ring Road North -> Sports Complex Ground
+     Why this alternative: nearer option(s) rejected -> Hostel Field is FULL; Auditorium Lawn is FULL; Parking Lot Assembly became FULL; Convocation Lawn is FULL; this is the next lowest-cost SAFE shelter with free space.
+   + Allocation #13: 220 people -> Cricket Ground Assembly (route cost 25, occupancy now 400/500)
+     Route: Girls Hostel -> Ring Road South -> Central Plaza -> Ring Road North -> North Gate -> Cricket Ground Assembly
+     Why this alternative: nearer option(s) rejected -> Hostel Field is FULL; Auditorium Lawn is FULL; Parking Lot Assembly became FULL; Convocation Lawn is FULL; Sports Complex Ground became FULL; this is the next lowest-cost SAFE shelter with free space.
+
+  Allocating 120 evacuees from Administration Block:
+   - Parking Lot Assembly (cost 4): FULL (300/300) -> skipped
+   - Auditorium Lawn (cost 10): FULL (250/250) -> skipped
+   - Convocation Lawn (cost 13): FULL (400/400) -> skipped
+   - Hostel Field (cost 13): FULL (350/350) -> skipped
+   - Sports Complex Ground (cost 20): FULL (600/600) -> skipped
+   + Allocation #14: 100 people -> Cricket Ground Assembly (route cost 22, occupancy now 500/500)
+     Route: Administration Block -> Ring Road South -> Central Plaza -> Ring Road North -> North Gate -> Cricket Ground Assembly
+     Why this alternative: nearer option(s) rejected -> Parking Lot Assembly is FULL; Auditorium Lawn is FULL; Convocation Lawn is FULL; Hostel Field is FULL; Sports Complex Ground is FULL; this is the next lowest-cost SAFE shelter with free space.
+   ! UNSERVED: 20 people remain at Administration Block. Reason: all reachable shelters are full or unsafe.
+
+  Allocating 300 evacuees from Engineering Block A:
+   - Sports Complex Ground (cost 8): FULL (600/600) -> skipped
+   - Cricket Ground Assembly (cost 10): FULL (500/500) -> skipped
+   - Auditorium Lawn (cost 10): FULL (250/250) -> skipped
+   - Convocation Lawn (cost 12): FULL (400/400) -> skipped
+   - Hostel Field (cost 19): FULL (350/350) -> skipped
+   - Parking Lot Assembly (cost 22): FULL (300/300) -> skipped
+   ! UNSERVED: 300 people remain at Engineering Block A. Reason: all reachable shelters are full or unsafe.
+
+  Allocating 60 evacuees from Medical Center:
+   - Parking Lot Assembly (cost 5): FULL (300/300) -> skipped
+   - Auditorium Lawn (cost 12): FULL (250/250) -> skipped
+   - Convocation Lawn (cost 15): FULL (400/400) -> skipped
+   - Hostel Field (cost 15): FULL (350/350) -> skipped
+   - Sports Complex Ground (cost 22): FULL (600/600) -> skipped
+   - Cricket Ground Assembly (cost 24): FULL (500/500) -> skipped
+   ! UNSERVED: 60 people remain at Medical Center. Reason: all reachable shelters are full or unsafe.
+
+  Summary: 2320 people allocated in this run; 380 people still unserved.
+
+  REPORT: Shelter utilisation, highest first (insertion sort)
+  Shelter                   Occupancy  Capacity   Used %  Safety
+  ----------------------------------------------------------------------
+  Sports Complex Ground           600       600   100.0%  SAFE  FULL
+  Cricket Ground Assembly         500       500   100.0%  SAFE  FULL
+  Convocation Lawn                400       400   100.0%  SAFE  FULL
+  Hostel Field                    350       350   100.0%  SAFE  FULL
+  Parking Lot Assembly            300       300   100.0%  SAFE  FULL
+  Auditorium Lawn                 250       250   100.0%  SAFE  FULL
+
+  >>> Try to add 10 more people to allocation #14 (shelter is full)
+  [REJECTED] Cricket Ground Assembly has only 0 free places; capacity 500 would be exceeded.
+  >>> Try to lower Sports Complex Ground capacity below its occupancy
+  [REJECTED] Sports Complex Ground already holds 600 people; capacity cannot be set below occupancy (599).
+  Consistency check: ALL RECORDS CONSISTENT
+
+  CHECKS: allocated 2320 + unserved 380 = 2700 people; every shelter <= 100%; both over-allocations rejected.
+  RESULT: PASS
+
+==========================================================================================
+  SCENARIO 10: Resources are never double-assigned
+==========================================================================================
+  INITIAL CONDITIONS: All 6 resources available, 10 waiting incidents.
+  OPERATION:          Manually dispatch Fire Truck Alpha (#201) to #101; try to give #201 to #102; try to give a second resource to #101; dispatch all; release #201; complete one task; dispatch again.
+  EXPECTED RESULT:    Both double assignments are rejected; at every step each busy resource has exactly one incident and each dispatched incident exactly one resource.
+
+  ACTUAL OUTPUT:
+  DISPATCHED Fire Truck Alpha (#201, Fire truck) from Main Gate -> incident #101 Fire at Science Labs Complex [priority 396], travel cost 20
+
+  >>> Same resource to a second incident:
+  [REJECTED] Fire Truck Alpha (#201) is already assigned to incident #101. A resource cannot serve two active incidents.
+  >>> Second resource to the same incident:
+  [REJECTED] Incident #101 is DISPATCHED (already served by resource #201).
+  Consistency check: ALL RECORDS CONSISTENT
+
+  >>> Dispatch all possible
+  DISPATCHED Hazmat Unit (#204, Hazmat unit) from North Gate -> incident #102 Gas leak at Student Cafeteria [priority 350], travel cost 16
+  DISPATCHED Rescue Team Bravo (#203, Rescue team) from Central Plaza -> incident #103 Structural damage at Engineering Block B [priority 294], travel cost 6
+  DISPATCHED Ambulance 2 (#205, Ambulance) from East Gate -> incident #106 Trapped persons at Central Library [priority 292], travel cost 8 (not the ideal type, +15 penalty was applied)
+  DISPATCHED Security Response Team (#206, Security team) from Administration Block -> incident #105 Fire at Computer Science Dept [priority 266], travel cost 16 (not the ideal type, +15 penalty was applied)
+  DISPATCHED Ambulance 1 (#202, Ambulance) from Medical Center -> incident #107 Flooding at Boys Hostel [priority 240], travel cost 15 (not the ideal type, +15 penalty was applied)
+  INSUFFICIENT RESOURCES: all 6 resources are busy. 4 incident(s) stay queued by priority (next: #110, priority 220).
+  5 incident(s) dispatched in this round. Available resources: 0, waiting incidents: 4.
+  Consistency check: ALL RECORDS CONSISTENT
+
+  >>> Release #201 (recalled), then complete #102
+  Fire Truck Alpha released (recalled). Incident #101 returned to the waiting queue.
+  Incident #102 COMPLETED. Hazmat Unit is AVAILABLE again at Student Cafeteria.
+  Consistency check: ALL RECORDS CONSISTENT
+
+  >>> Dispatch again
+  DISPATCHED Fire Truck Alpha (#201, Fire truck) from Main Gate -> incident #101 Fire at Science Labs Complex [priority 396], travel cost 20
+  DISPATCHED Hazmat Unit (#204, Hazmat unit) from Student Cafeteria -> incident #110 Chemical spill at Maintenance Workshop [priority 220], travel cost 18
+  INSUFFICIENT RESOURCES: all 6 resources are busy. 3 incident(s) stay queued by priority (next: #104, priority 215).
+  2 incident(s) dispatched in this round. Available resources: 0, waiting incidents: 3.
+
+  ID   Resource                Type           Current location        Status     Assigned incident
+  -----------------------------------------------------------------------------------------------
+  201  Fire Truck Alpha        Fire truck     Main Gate               BUSY       #101 (travel cost 20)
+  202  Ambulance 1             Ambulance      Medical Center          BUSY       #107 (travel cost 15)
+  203  Rescue Team Bravo       Rescue team    Central Plaza           BUSY       #103 (travel cost 6)
+  204  Hazmat Unit             Hazmat unit    Student Cafeteria       BUSY       #110 (travel cost 18)
+  205  Ambulance 2             Ambulance      East Gate               BUSY       #106 (travel cost 8)
+  206  Security Response Team  Security team  Administration Block    BUSY       #105 (travel cost 16)
+  Consistency check: ALL RECORDS CONSISTENT
+
+  CHECKS: first dispatch accepted, both double assignments rejected, resource-incident links one-to-one after every step.
+  RESULT: PASS
+
+==========================================================================================
+  SCENARIO SUMMARY
+==========================================================================================
+   1. Previously shortest route becomes blocked       PASS
+   2. Nearest shelter is full                         PASS
+   3. Nearest shelter is unsafe                       PASS
+   4. Multiple incidents with different priorities    PASS
+   5. Insufficient rescue resources                   PASS
+   6. Some locations become disconnected              PASS
+   7. Road/shelter update while running               PASS
+   8. Invalid input is rejected                       PASS
+   9. Shelter capacity never exceeded                 PASS
+  10. Resources never double-assigned                 PASS
+  10 of 10 scenarios passed.
+  (Emergency dataset reloaded for normal use.)
