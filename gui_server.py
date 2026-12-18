@@ -113,10 +113,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
             path = os.path.join(HERE, "vendor", name)
             if name and name == os.path.basename(name) and os.path.isfile(path):
                 return self.send_file(path, "public, max-age=86400")
+        if self.path.startswith("/models/"):                                     # 3D model files: plain .glb names only
+            name = self.path[len("/models/"):]
+            path = os.path.join(HERE, "models", name)
+            if name.endswith(".glb") and name == os.path.basename(name) and os.path.isfile(path):
+                return self.send_file(path, "public, max-age=3600")
         self.send_bytes(404, b"not found", "text/plain")
 
     def send_file(self, path, cache):
-        kind = "application/javascript; charset=utf-8" if path.endswith(".js") else "text/plain; charset=utf-8"
+        kind = "application/javascript; charset=utf-8" if path.endswith(".js") else "model/gltf-binary" if path.endswith(".glb") else "text/plain; charset=utf-8"
         try:
             with open(path, "rb") as f:
                 self.send_bytes(200, f.read(), kind, cache)

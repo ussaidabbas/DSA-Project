@@ -6,6 +6,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from './vendor/OrbitControls.js';
 import { mergeGeometries } from './vendor/BufferGeometryUtils.js';
+import { GLTFLoader } from './vendor/GLTFLoader.js';
+
+// Student-supplied clock tower model (Meshy AI, converted to a small .glb). It replaces the plaza fountain only.
+const TOWER_URL = './models/clock_tower.glb', TOWER_HEIGHT = 11;
+let towerScene = null, towerTried = false;
 
 const SCALE = 0.1;                                   // 1 world unit = 10 map pixels
 const TYPE = { BUILDING: 0, GATE: 1, JUNCTION: 2, SHELTER: 3 };
@@ -83,6 +88,13 @@ function bodyBox(b, w, h, d, wall, roof, opt = {}) {          // walls + flat ro
 }
 
 // ---------------------------------------------------------------- the scene factory
+const TOWER_YAW = 0;
+function prepareTower(gltf) {                                                     // scale to a fixed height, stand on the ground, centred
+  const root = gltf.scene, box = new THREE.Box3().setFromObject(root), size = box.getSize(new THREE.Vector3()), k = TOWER_HEIGHT / size.y, c = box.getCenter(new THREE.Vector3());
+  const holder = new THREE.Group(); root.scale.setScalar(k); root.position.set(-c.x * k, -box.min.y * k, -c.z * k); holder.add(root);
+  holder.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.userData.noPick = true; if (o.material) { o.material.roughness = 0.85; o.material.metalness = 0; } } });
+  return holder;
+}
 export function createCampus3D(container, opts) {
   const POS = opts.positions, handlers = opts.handlers || {};
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -144,6 +156,10 @@ export function createCampus3D(container, opts) {
     s.userData.w = width; s.userData.aspect = aspect; s.scale.set(width, width * aspect, 1); labels.push(s); s.renderOrder = 20; if (nodeId !== undefined) s.userData.nodeId = nodeId; return s;
   }
 
+  function loadTower() {                                                           // once; on success the static layer is rebuilt with the model
+    if (towerTried) return; towerTried = true;
+    new GLTFLoader().load(TOWER_URL, g => { towerScene = prepareTower(g); if (S) { staticSig = ''; api.update(lastCtx); } }, undefined, e => console.warn('Clock tower model not loaded, using the plain plaza:', e && e.message));
+  }
   // ------------------------------------------------------------ static layer
   function layoutOf(n) {
     const name = n.name.toLowerCase();
@@ -314,8 +330,13 @@ export function createCampus3D(container, opts) {
       } else if (n.type === TYPE.JUNCTION) {
         infoCounts.junctions++; I.top = 1.6;
         if (I.kind === 'plaza') {
-          solid.disc(I.r, 0xd9d3c4, 0, 0.07, 0, 36); solid.ring(2.2, 2.35, 0xb5ad9a, 0, 0.14, 0, 36); solid.cyl(1.25, 1.3, 0.4, 0xcfc8b8, 0, 0.3, 0, 24); solid.cyl(1.05, 1.05, 0.42, 0x6fb7d9, 0, 0.31, 0, 24);
-          solid.cyl(0.18, 0.25, 1.4, 0xcfc8b8, 0, 1.0, 0, 10); solid.sphere(0.3, 0x8fd0ee, 0, 1.8, 0); I.top = 3;
+          solid.disc(I.r, 0xd9d3c4, 0, 0.07, 0, 36); solid.ring(2.2, 2.35, 0xb5ad9a, 0, 0.14, 0, 36); I.top = 3;
+          if (towerScene) { I.top = TOWER_HEIGHT + 0.5; I.tower = true; }                // the model replaces the fountain
+          else {                                                                          // fallback fountain while the model loads or if it is missing
+            solid.cyl(1.25, 1.3, 0.4, 0xcfc8b8, 0, 0.3, 0, 24); solid.cyl(1.05, 1.05, 0.42, 0x6fb7d9, 0, 0.31, 0, 24);
+            solid.cyl(0.18, 0.25, 1.4, 0xcfc8b8, 0, 1.0, 0, 10); solid.sphere(0.3, 0x8fd0ee, 0, 1.8, 0);
+            loadTower();
+          }
           for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2 + 0.5; benchBatch.push({ x: I.x + Math.cos(a) * 2.7, z: I.z + Math.sin(a) * 2.7, ry: -a - Math.PI / 2 }); }
         } else {
           solid.disc(I.r, COL.asphalt, 0, 0.1, 0, 24); solid.disc(0.85, 0x86b36e, 0, 0.14, 0, 18); solid.cyl(0.1, 0.12, 0.7, COL.trunk, 0, 0.5, 0, 6); solid.sphere(0.6, 0x4f9157, 0, 1.1, 0, 8, 6);
@@ -328,6 +349,10 @@ export function createCampus3D(container, opts) {
       hitMesh.position.set(I.x, (Math.max(I.top, 1.5) + 0.5) / 2, I.z); hitMesh.userData.nodeId = n.id; hitMesh.layers.enable(1); staticGroup.add(hitMesh); pickables.push(hitMesh);
     });
 
+    if (towerScene) {                                                            // clock tower on the Central Plaza node only
+      const pl = nodes.find(n => n.type === TYPE.JUNCTION && /plaza/i.test(n.name)), Ip = pl && nodeInfo[pl.id];
+      if (Ip) { const t = towerScene.clone(true); t.position.set(Ip.x, 0.1, Ip.z); t.rotation.y = TOWER_YAW; staticGroup.add(t); infoCounts.towerModel = 1; }
+    }
     // auditorium landmark beside "Auditorium Lawn" (scenery; clicking it selects the lawn)
     const lawn = nodes.find(n => /auditorium/i.test(n.name));
     const aud = { x: 0, z: 0 };
@@ -599,9 +624,10 @@ export function createCampus3D(container, opts) {
   new ResizeObserver(resize).observe(container);
   document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); else if (visible) start(); });
 
-  return {
+  let lastCtx = null;
+  const api = {
     update(ctx) {
-      S = ctx.S;
+      S = ctx.S; lastCtx = ctx;
       const sig = S.nodes.map(n => n.name + n.type).join('|') + S.edges.map(e => e.u + '-' + e.v).join(',');
       if (sig !== staticSig) { staticSig = sig; buildStatic(S); }
       rebuildDynamic(ctx);
@@ -612,4 +638,5 @@ export function createCampus3D(container, opts) {
     renderOnce() { controls.update(); anims.forEach(f => f(1.3)); fitLabels(); renderer.render(scene, camera); },
     camera, controls,
   };
+  return api;
 }
